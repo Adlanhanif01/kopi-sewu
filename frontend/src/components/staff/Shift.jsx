@@ -35,7 +35,15 @@ export function ClosingNotice({ clock }) {
   return null;
 }
 
-function NumberField({ label, hint, value, onChange, autoFocus, placeholder = "0", max = 9 }) {
+function NumberField({
+  label,
+  hint,
+  value,
+  onChange,
+  autoFocus,
+  placeholder = "0",
+  max = 9,
+}) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-xs font-semibold text-muted">
@@ -110,7 +118,7 @@ export function StartShiftSheet({
           max={3}
           value={cups}
           onChange={setCups}
-          hint="Dipakai untuk mencocokkan stok saat shift selesai."
+          hint="Hitung teliti: tidak bisa diubah setelah shift dimulai, dan penjualan dibatasi angka ini."
         />
         <NumberField
           label="Jumlah botol yang dibawa"
@@ -118,7 +126,7 @@ export function StartShiftSheet({
           max={3}
           value={bottles}
           onChange={setBottles}
-          hint="Dipakai untuk mencocokkan stok saat shift selesai."
+          hint="Isi 0 bila tidak bawa botol. Menu botolan tidak bisa dijual tanpa stok."
         />
         {fixedLocation ? (
           <div className="rounded-xl bg-cream p-3 text-xs font-semibold text-muted">
@@ -127,7 +135,11 @@ export function StartShiftSheet({
         ) : (
           <label className="block text-xs font-semibold text-muted">
             Mode operasi
-            <select value={mode} onChange={(e) => setMode(e.target.value)} className="mt-1 block h-12 w-full rounded-xl border-2 border-line bg-white px-3 text-base text-espresso">
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value)}
+              className="mt-1 block h-12 w-full rounded-xl border-2 border-line bg-white px-3 text-base text-espresso"
+            >
               <option value="tetap">Tetap</option>
               <option value="mangkal">Mangkal</option>
               <option value="keliling">Keliling</option>
@@ -161,7 +173,14 @@ export function StartShiftSheet({
       <button
         type="button"
         disabled={!valid || busy}
-        onClick={() => onSubmit({ cup_dibawa: n, botol_dibawa: Number(bottles), mode_operasi: mode, weather })}
+        onClick={() =>
+          onSubmit({
+            cup_dibawa: n,
+            botol_dibawa: Number(bottles),
+            mode_operasi: mode,
+            weather,
+          })
+        }
         className={primary}
       >
         {busy ? "Memulai…" : "Mulai Shift"}
@@ -173,73 +192,136 @@ export function StartShiftSheet({
   );
 }
 
-export function EndShiftSheet({ shift, soldCup, soldBottles, busy, error, onSubmit, onClose }) {
-  const [sisaCup, setSisaCup] = useState("");
-  const [sisaBottles, setSisaBottles] = useState("");
+function StockRow({ label, dibawa, terjual, sisa }) {
+  return (
+    <tr className="border-t border-line">
+      <th
+        scope="row"
+        className="py-2.5 text-left text-sm font-bold text-espresso"
+      >
+        {label}
+      </th>
+      <td className="py-2.5 text-right text-sm tabular-nums text-muted">
+        {dibawa}
+      </td>
+      <td className="py-2.5 text-right text-sm tabular-nums text-muted">
+        {terjual}
+      </td>
+      <td className="py-2.5 text-right text-2xl font-extrabold tabular-nums text-espresso">
+        {sisa}
+      </td>
+    </tr>
+  );
+}
+
+export function EndShiftSheet({
+  shift,
+  loading,
+  busy,
+  error,
+  onSubmit,
+  onClose,
+  onCheckHistory,
+}) {
   const [tunai, setTunai] = useState("");
   const [qris, setQris] = useState("");
-  const n = Number(sisaCup);
-  const dibawa = shift.botol_dibawa ?? 0;
-  const sisa = Number(sisaBottles);
-  const valid = sisaCup !== "" && n <= shift.cup_dibawa && (dibawa === 0 || sisaBottles !== "") && sisa <= dibawa;
+  const stok = shift.stok;
+  const money = (v) =>
+    v === "" ? "Kosongkan bila belum dihitung." : rupiah(Number(v));
   return (
     <Sheet onClose={onClose} label="Selesai shift">
       <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
       <h2 className="text-2xl text-espresso">Selesai shift</h2>
-      <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber/30 bg-amber-soft p-3 text-sm text-amber-deep">
-        <Icon name="lock" size={18} className="mt-0.5" />
-        <p className="font-semibold">
-          Setelah shift selesai, transaksi shift ini dikunci dan tidak bisa
-          diubah lagi. Periksa riwayat dulu bila perlu.
+      {shift.pending_void_count > 0 && (
+        <div
+          role="status"
+          className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber/30 bg-amber-soft p-3 text-[13px] font-semibold leading-snug text-amber-deep"
+        >
+          <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
+          <p>
+            Ada {shift.pending_void_count} pengajuan pembatalan yang belum
+            diputuskan admin. Kalau disetujui, omzet sistem akan berkurang, tapi
+            setoran yang Anda isi tidak berubah. Isi setoran sesuai uang yang
+            benar-benar diterima, lalu kabari admin.
+          </p>
+        </div>
+      )}
+      <div className="mt-3 rounded-2xl bg-white p-4 shadow-card">
+        <div className="flex items-center gap-1.5 text-sm font-bold text-espresso">
+          <Icon name="lock" size={15} className="text-amber-deep" /> Sisa stok
+          otomatis
+        </div>
+        {stok ? (
+          <table className="mt-2 w-full">
+            <thead>
+              <tr className="text-xs font-semibold text-muted">
+                <th scope="col" className="pb-1.5 text-left">
+                  <span className="sr-only">Jenis</span>
+                </th>
+                <th scope="col" className="pb-1.5 text-right">
+                  Dibawa
+                </th>
+                <th scope="col" className="pb-1.5 text-right">
+                  Terjual
+                </th>
+                <th scope="col" className="pb-1.5 text-right">
+                  Sisa
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <StockRow
+                label="Cup"
+                dibawa={shift.cup_dibawa}
+                terjual={stok.cup_terjual}
+                sisa={stok.cup_sisa}
+              />
+              <StockRow
+                label="Botol"
+                dibawa={shift.botol_dibawa ?? 0}
+                terjual={stok.botol_terjual}
+                sisa={stok.botol_sisa}
+              />
+            </tbody>
+          </table>
+        ) : (
+          <p className="mt-2 text-sm text-muted">Menghitung stok…</p>
+        )}
+        <p className="mt-2 text-xs font-medium text-muted">
+          Dihitung dari transaksi yang tercatat dan tidak bisa diketik. Kalau
+          beda dengan stok di gerobak, cek riwayat dulu.
         </p>
+        <button
+          type="button"
+          onClick={onCheckHistory}
+          className="mt-1 h-10 text-sm font-bold text-amber-deep underline"
+        >
+          Cek riwayat transaksi
+        </button>
       </div>
       <div className="mt-3 space-y-4 rounded-2xl bg-white p-4 shadow-card">
-        <p className="text-xs font-medium text-muted">
-          Dibawa {shift.cup_dibawa} cup {dibawa} botol · tercatat terjual {soldCup} cup {soldBottles} botol
-        </p>
-        <NumberField
-          label="Sisa cup"
-          autoFocus
-          max={3}
-          value={sisaCup}
-          onChange={setSisaCup}
-          hint={
-            sisaCup !== "" && n > shift.cup_dibawa
-              ? `Tidak boleh lebih dari ${shift.cup_dibawa}`
-              : "Hitung cup kosong yang belum terpakai."
-          }
-        />
-        <NumberField
-          label="Sisa botol"
-          placeholder="0"
-          max={3}
-          value={sisaBottles}
-          onChange={setSisaBottles}
-          hint={
-            sisaBottles !== "" && sisa > dibawa
-              ? `Tidak boleh lebih dari ${dibawa}`
-              : "Hitung botol kosong yang belum terpakai."
-          }
-        />
         <NumberField
           label="Setoran tunai fisik (Rp, opsional)"
           value={tunai}
           onChange={setTunai}
+          hint={money(tunai)}
         />
         <NumberField
           label="Mutasi QRIS aktual (Rp, opsional)"
           value={qris}
           onChange={setQris}
+          hint={money(qris)}
         />
       </div>
+      <p className="mt-3 rounded-xl bg-amber-soft p-3 text-sm font-semibold text-amber-deep">
+        Setelah shift selesai, transaksi dikunci dan tidak bisa diubah lagi.
+      </p>
       <ErrorBox>{error}</ErrorBox>
       <button
         type="button"
-        disabled={!valid || busy}
+        disabled={!stok || loading || busy}
         onClick={() =>
           onSubmit({
-            cup_sisa: n,
-            botol_sisa: sisa,
             setoran_tunai_fisik: tunai === "" ? null : Number(tunai),
             mutasi_qris_aktual: qris === "" ? null : Number(qris),
           })
@@ -271,7 +353,6 @@ export function ShiftResultSheet({ result, onClose }) {
       <span className="font-bold tabular-nums text-espresso">{v}</span>
     </div>
   );
-  const sign = (n) => (n > 0 ? `+${n}` : String(n));
   return (
     <Sheet onClose={onClose} label="Shift selesai">
       <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
@@ -285,12 +366,9 @@ export function ShiftResultSheet({ result, onClose }) {
         </span>
       </div>
       <div className="mt-3 space-y-2 rounded-2xl bg-white p-4 shadow-card">
-        <Row k="Cup terpakai (fisik)" v={r.cup_terpakai_fisik ?? "—"} />
-        <Row k="Cup tercatat di sistem" v={r.cup_tercatat_sistem} />
-        <Row
-          k="Selisih cup"
-          v={r.selisih_cup === null ? "—" : sign(r.selisih_cup)}
-        />
+        <Row k="Cup terjual" v={r.cup_tercatat_sistem} />
+        <Row k="Sisa cup" v={result.shift.cup_sisa} />
+        <Row k="Sisa botol" v={result.shift.botol_sisa} />
         <div className="my-1 border-t border-line" />
         <Row k="Tunai menurut sistem" v={rupiah(r.expected_tunai_sistem)} />
         <Row
@@ -303,6 +381,12 @@ export function ShiftResultSheet({ result, onClose }) {
         />
         <Row k="Omzet shift" v={rupiah(result.summary.omzet)} />
       </div>
+      {result.pending_void_count > 0 && (
+        <p className="mt-3 rounded-xl bg-amber-soft p-3 text-[13px] font-semibold leading-snug text-amber-deep">
+          Masih ada {result.pending_void_count} pengajuan pembatalan menunggu
+          admin. Omzet dan selisih di atas bisa berubah setelah diputuskan.
+        </p>
+      )}
       <button type="button" onClick={onClose} autoFocus className={primary}>
         Selesai
       </button>

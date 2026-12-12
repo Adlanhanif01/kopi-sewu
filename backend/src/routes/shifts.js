@@ -20,6 +20,7 @@ import {
   plusMinute,
   summarize,
   reconcile,
+  stockOf,
 } from "../lib/staffRules.js";
 import {
   SHIFT_COLS,
@@ -31,7 +32,8 @@ import {
 // Siklus shift harian staf (semua butuh token role staff; pemasangan di routes/index.js).
 //   GET  /api/v1/shifts/current   status shift + jam closing + info gerobak
 //   POST /api/v1/shifts/start     "Mulai Jualan"  { cup_dibawa, weather? }
-//   POST /api/v1/shifts/end       "Selesai Shift" { cup_sisa, setoran_tunai_fisik?, mutasi_qris_aktual? }
+//   POST /api/v1/shifts/end       "Selesai Shift" { setoran_tunai_fisik?, mutasi_qris_aktual? }
+//                                 sisa cup/botol dihitung server (dibawa - terjual), input klien diabaikan
 const router = Router();
 
 const startSchema = z.object({
@@ -44,8 +46,6 @@ const startSchema = z.object({
 });
 
 const endSchema = z.object({
-  botol_sisa: optInt("Sisa botol", 0, 500),
-  cup_sisa: int("Sisa cup", 0, 500),
   setoran_tunai_fisik: optInt("Setoran tunai", 0, 1_000_000_000),
   mutasi_qris_aktual: optInt("Mutasi QRIS", 0, 1_000_000_000),
 });
@@ -62,10 +62,13 @@ const MIN_GAP_MS = 2000; // batas kiriman per gerobak agar DB & peta tidak diban
 const lastAccepted = new Map();
 const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
+export const CART_BLOCKED_MSG =
+  "Izin berjualan gerobak ini dicabut admin. Anda tidak dapat berjualan. Jika keberatan, hubungi pemilik atau admin.";
+
 async function getCart(q, cartId) {
   const { rows } = await q(
     `SELECT c.cart_id, c.cart_name, c.default_mode, c.cup_capacity, c.unit_type,
-            c.home_location_id, l.location_name AS home_location_name
+            c.home_location_id, c.is_authorized, l.location_name AS home_location_name
        FROM carts c LEFT JOIN locations l ON l.location_id = c.home_location_id
       WHERE c.cart_id = $1`,
     [cartId],
@@ -119,6 +122,23 @@ async function resolveShiftLocation(q, cart, { latitude, longitude }) {
   ).location_id;
 }
 
+/** Jumlah pengajuan pembatalan yang belum diputuskan admin untuk satu shift.
+ *  Hanya informasi: bila tabel belum ada / query gagal, hasilnya 0 dan alur shift tidak terganggu.
+ *  Dipanggil DI LUAR transaksi DB (query gagal di dalam transaksi akan membatalkan seluruhnya). */
+async function pendingVoidCount(shiftId) {
+  try {
+    const { rows } = await query(
+      `SELECT COUNT(*)::int AS n FROM transaction_void_requests
+        WHERE shift_id = $1 AND status = 'pending'`,
+      [shiftId],
+    );
+    return rows[0]?.n ?? 0;
+  } catch (e) {
+    console.warn(`[shifts] Pengajuan void tidak terbaca: ${e.message}`);
+    return 0;
+  }
+}
+
 router.get("/current", async (req, res, next) => {
   try {
     const t = now();
@@ -139,7 +159,11 @@ router.get("/current", async (req, res, next) => {
       wib: { date: w.date, time: w.time.slice(0, 5) },
       closing: closingInfo(w, env.staffClosingTime),
       cart,
-      shift,
+      shift: shift && {
+        ...shift,
+        stok: stockOf(shift, await shiftTransactions(query, shift.shift_id)),
+        pending_void_count: await pendingVoidCount(shift.shift_id),
+      },
     });
   } catch (e) {
     next(e);
@@ -172,6 +196,9 @@ router.post("/start", async (req, res, next) => {
         const cart = await getCart(q, cartId);
         if (!cart)
           throw httpError(400, "VALIDATION_ERROR", "Gerobak tidak ditemukan");
+        if (cart.is_authorized === false) {
+          throw httpError(403, "CART_BLOCKED", CART_BLOCKED_MSG);
+        }
         const locationId = await resolveShiftLocation(q, cart, body);
         const hasGps =
           cart.unit_type !== "outlet_tetap" &&
@@ -238,7 +265,7 @@ router.post("/end", async (req, res, next) => {
       const w = wibParts(now());
       const cartId = req.staff.cart_id;
       await closeStaleShifts(q, cartId, w.date, env.staffClosingTime);
-      const active = await findActiveShift(q, cartId);
+      const active = await findActiveShift(q, cartId, { lock: true });
       if (!active) {
         throw httpError(
           409,
@@ -246,16 +273,8 @@ router.post("/end", async (req, res, next) => {
           "Tidak ada shift aktif untuk diselesaikan.",
         );
       }
-      if (body.botol_sisa > active.botol_dibawa || (active.botol_dibawa > 0 && body.botol_sisa == null)) {
-        throw httpError(400, "VALIDATION_ERROR", `Isi sisa botol antara 0 dan ${active.botol_dibawa}.`);
-      }
-      if (body.cup_sisa > active.cup_dibawa) {
-        throw httpError(
-          400,
-          "VALIDATION_ERROR",
-          `Sisa cup tidak boleh lebih dari cup yang dibawa (${active.cup_dibawa})`,
-        );
-      }
+      const sold = await shiftTransactions(q, active.shift_id);
+      const stok = stockOf(active, sold);
       let endTs = w.ts;
       if (endTs <= active.start_time.slice(0, 19)) {
         endTs = plusMinute(active.start_time.slice(0, 19));
@@ -267,10 +286,10 @@ router.post("/end", async (req, res, next) => {
         [
           active.shift_id,
           endTs,
-          body.cup_sisa,
+          stok.cup_sisa,
           body.setoran_tunai_fisik,
           body.mutasi_qris_aktual,
-          body.botol_sisa ?? 0,
+          stok.botol_sisa,
         ],
       );
       await q(
@@ -282,16 +301,18 @@ router.post("/end", async (req, res, next) => {
         `SELECT ${SHIFT_COLS} FROM shifts WHERE shift_id = $1`,
         [active.shift_id],
       );
-      const txRows = await shiftTransactions(q, active.shift_id);
       return {
         shift: rows[0],
-        summary: summarize(txRows),
-        reconciliation: reconcile(rows[0], txRows),
+        summary: summarize(sold),
+        reconciliation: reconcile(rows[0], sold),
         locked: true,
       };
     });
     publish();
-    res.json(out);
+    res.json({
+      ...out,
+      pending_void_count: await pendingVoidCount(out.shift.shift_id),
+    });
   } catch (e) {
     next(e);
   }
@@ -332,7 +353,11 @@ router.post("/location", async (req, res, next) => {
       const cart = cartRows[0];
       if (!cart) throw httpError(404, "NOT_FOUND", "Gerobak tidak ditemukan");
       if (cart.unit_type === "outlet_tetap") {
-        throw httpError(409, "LOCATION_FIXED", "Lokasi outlet tetap dan tidak memakai GPS gerobak.");
+        throw httpError(
+          409,
+          "LOCATION_FIXED",
+          "Lokasi outlet tetap dan tidak memakai GPS gerobak.",
+        );
       }
       const { rows: activeShifts } = await q(
         `SELECT shift_id FROM shifts
