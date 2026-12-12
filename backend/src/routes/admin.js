@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { query } from "../db/pool.js";
+import { query, withTransaction } from "../db/pool.js";
 import {
   resolvePeriod,
   parse,
@@ -9,6 +9,10 @@ import {
   TODAY_WIB,
 } from "../lib/filters.js";
 import { driveImageUrl } from "./menu.js";
+import { queueSpreadsheetSync } from "../lib/spreadsheetSync.js";
+import { stockOf, planEdit, assertStock } from "../lib/staffRules.js";
+import { shiftTransactions } from "../lib/shiftQueries.js";
+import { httpError } from "../lib/httpError.js";
 import { publish } from "../lib/cartHub.js";
 import {
   isSpreadsheetSyncConfigured,
@@ -30,6 +34,161 @@ import {
 const router = Router();
 
 /* ───────────────────────────── ARMADA ───────────────────────────── */
+
+// Pengajuan pembatalan transaksi dari staf.
+router.get("/void-requests", async (_req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT * FROM transaction_void_requests WHERE status = 'pending' ORDER BY request_id`,
+    );
+    res.json({
+      rows: rows.map((r) => ({
+        request_id: r.request_id,
+        transaction_id: r.transaction_id,
+        cart_id: r.cart_id,
+        detail: r.detail,
+        reason: r.reason,
+        request_type: r.request_type ?? "void", // "void" | "edit"
+      })),
+    });
+  } catch (e) {
+    if (e.code === "42P01") return res.json({ rows: [] }); // tabel belum dimigrasi
+    next(e);
+  }
+});
+
+router.post("/void-requests/:id", async (req, res, next) => {
+  try {
+    const approve = req.body?.approve === true;
+    await withTransaction(async (q) => {
+      const found = await q(
+        `SELECT * FROM transaction_void_requests WHERE request_id = $1 AND status = 'pending' FOR UPDATE`,
+        [Number(req.params.id) || 0],
+      );
+      const r = found.rows[0];
+      if (!r)
+        throw httpError(
+          404,
+          "NOT_FOUND",
+          "Pengajuan tidak ditemukan atau sudah diputuskan",
+        );
+      await q(
+        `UPDATE transaction_void_requests SET status = $2, decided_by = $3, decided_at = NOW() WHERE request_id = $1`,
+        [
+          r.request_id,
+          approve ? "approved" : "rejected",
+          req.user?.user_id ?? null,
+        ],
+      );
+      if (!approve) return;
+      const shift = (
+        await q(`SELECT * FROM shifts WHERE shift_id = $1 FOR UPDATE`, [
+          r.shift_id,
+        ])
+      ).rows[0];
+      const tx = (
+        await q(
+          `SELECT * FROM transactions WHERE transaction_id = $1 AND shift_id = $2`,
+          [r.transaction_id, r.shift_id],
+        )
+      ).rows[0];
+      if (!tx) return;
+      if ((r.request_type ?? "void") === "edit") {
+        // Perubahan: hitung ulang dari data menu saat ini, cek stok, ubah baris, catat audit 'update'.
+        const menuRows = (
+          await q(
+            `SELECT menu_id, menu_name, category, unit_type, price, hpp_asumsi, is_available FROM menu`,
+          )
+        ).rows;
+        const proposal =
+          typeof r.new_data === "string" ? JSON.parse(r.new_data) : r.new_data;
+        const { next, changed } = planEdit(
+          tx,
+          proposal ?? {},
+          Object.fromEntries(menuRows.map((m) => [m.menu_id, m])),
+        );
+        if (changed) {
+          const sold = await shiftTransactions(q, r.shift_id);
+          assertStock(
+            shift,
+            sold,
+            sold.map((x) =>
+              x.transaction_id === tx.transaction_id ? next : x,
+            ),
+          );
+          await q(
+            `UPDATE transactions SET menu_id=$2, menu_name=$3, category=$4, unit_type=$5, qty=$6,
+                    unit_price=$7, total_price=$8, hpp_asumsi_total=$9, payment_method=$10, order_type=$11
+              WHERE transaction_id=$1`,
+            [
+              tx.transaction_id,
+              next.menu_id,
+              next.menu_name,
+              next.category,
+              next.unit_type,
+              next.qty,
+              next.unit_price,
+              next.total_price,
+              next.hpp_asumsi_total,
+              next.payment_method,
+              next.order_type,
+            ],
+          );
+          const after = (
+            await q(`SELECT * FROM transactions WHERE transaction_id = $1`, [
+              tx.transaction_id,
+            ])
+          ).rows[0];
+          await q(
+            `INSERT INTO transaction_audit_log (transaction_id, shift_id, action, actor_user_id, before_data, after_data)
+             VALUES ($1,$2,'update',$3,$4,$5)`,
+            [
+              tx.transaction_id,
+              tx.shift_id,
+              req.user?.user_id ?? null,
+              JSON.stringify(tx),
+              JSON.stringify(after),
+            ],
+          );
+          await queueSpreadsheetSync(q, tx.transaction_id);
+          if (shift.cup_sisa !== null) {
+            const stok = stockOf(shift, await shiftTransactions(q, r.shift_id));
+            await q(
+              `UPDATE shifts SET cup_sisa = $2, botol_sisa = $3 WHERE shift_id = $1`,
+              [r.shift_id, stok.cup_sisa, stok.botol_sisa],
+            );
+          }
+        }
+        return;
+      }
+      await q(`DELETE FROM transactions WHERE transaction_id = $1`, [
+        tx.transaction_id,
+      ]);
+      await q(
+        `INSERT INTO transaction_audit_log (transaction_id, shift_id, action, actor_user_id, before_data, after_data)
+         VALUES ($1,$2,'delete',$3,$4,NULL)`,
+        [
+          tx.transaction_id,
+          tx.shift_id,
+          req.user?.user_id ?? null,
+          JSON.stringify(tx),
+        ],
+      );
+      await queueSpreadsheetSync(q, tx.transaction_id);
+      // shift yang sudah ditutup staf: sisa stok dihitung ulang
+      if (shift.cup_sisa !== null) {
+        const stok = stockOf(shift, await shiftTransactions(q, r.shift_id));
+        await q(
+          `UPDATE shifts SET cup_sisa = $2, botol_sisa = $3 WHERE shift_id = $1`,
+          [r.shift_id, stok.cup_sisa, stok.botol_sisa],
+        );
+      }
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
 
 router.get("/fleet", async (req, res, next) => {
   try {
@@ -687,11 +846,9 @@ router.post("/menu", async (req, res, next) => {
           ],
         );
         const { image_gdrive_url, ...row } = rows[0];
-        return res
-          .status(201)
-          .json({
-            menu: { ...row, image_url: driveImageUrl(image_gdrive_url) },
-          });
+        return res.status(201).json({
+          menu: { ...row, image_url: driveImageUrl(image_gdrive_url) },
+        });
       } catch (e) {
         if (e.code !== "23505") throw e;
         if (String(e.constraint ?? e.detail ?? "").includes("menu_name"))

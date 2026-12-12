@@ -5,6 +5,7 @@ import Icon from "../../components/Icon.jsx";
 import { EmptyState } from "../../components/admin/bits.jsx";
 import MonthCompare from "../../components/admin/MonthCompare.jsx";
 import AuditLog from "../../components/admin/AuditLog.jsx";
+import VoidRequests from "../../components/admin/VoidRequests.jsx";
 import { HowToRead, Term } from "../../components/admin/Hint.jsx";
 import { LoadState, PageHeader, Pill, btnGhost } from "../../components/ui.jsx";
 import { api, getToken } from "../../lib/api.js";
@@ -114,6 +115,7 @@ export default function Transactions() {
           bagian paling bawah ada riwayat siapa mengubah atau menghapus apa.
         </p>
       </HowToRead>
+      <VoidRequests />
       <MonthCompare />
 
       <div

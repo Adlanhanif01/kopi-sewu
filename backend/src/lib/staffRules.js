@@ -245,6 +245,39 @@ export function summarize(rows) {
   return s;
 }
 
+// ---------- stok bawaan ----------
+// Sisa cup/botol TIDAK diinput staf: selalu = dibawa - tercatat terjual, dihitung di server.
+const usedByUnit = (rows) => {
+  const s = summarize(rows);
+  return { cup: s.cups, botol: s.bottles };
+};
+
+export function stockOf(shift, rows) {
+  const used = usedByUnit(rows);
+  return {
+    cup_terjual: used.cup,
+    botol_terjual: used.botol,
+    cup_sisa: Math.max(0, shift.cup_dibawa - used.cup),
+    botol_sisa: Math.max(0, (shift.botol_dibawa ?? 0) - used.botol),
+  };
+}
+
+/** Tolak perubahan yang membuat penjualan melebihi stok bawaan (mengurangi selalu boleh). */
+export function assertStock(shift, before, after) {
+  const was = usedByUnit(before);
+  const will = usedByUnit(after);
+  for (const unit of ["cup", "botol"]) {
+    const brought = shift[`${unit}_dibawa`] ?? 0;
+    if (will[unit] > brought && will[unit] > was[unit]) {
+      throw httpError(
+        409,
+        "STOCK_EXCEEDED",
+        `Stok ${unit} tidak cukup: sisa ${Math.max(0, brought - was[unit])} dari ${brought} yang dibawa.`,
+      );
+    }
+  }
+}
+
 /**
  * Rekonsiliasi shift sesuai aturan tim DS (docs/handoff-ds, bagian 3 no. 4).
  * Hanya menu unit 'cup' yang dibandingkan dengan stok cup; botol tidak mengurangi stok cup.

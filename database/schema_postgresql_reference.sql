@@ -167,3 +167,27 @@ CREATE TABLE IF NOT EXISTS transaction_audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_tx ON transaction_audit_log(transaction_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_shifts_one_active_per_cart ON shifts(cart_id) WHERE status = 'aktif';
+
+-- 10. Pengajuan pembatalan transaksi dari staf (sama dengan database/add_void_requests.sql)
+CREATE TABLE IF NOT EXISTS transaction_void_requests (
+    request_id     SERIAL PRIMARY KEY,
+    transaction_id VARCHAR(15) NOT NULL,
+    shift_id       VARCHAR(20) NOT NULL,
+    cart_id        VARCHAR(10) NOT NULL,
+    detail         TEXT NOT NULL,
+    reason         TEXT NOT NULL,
+    requested_by   VARCHAR(15),
+    status         VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    decided_by     VARCHAR(15),
+    decided_at     TIMESTAMPTZ,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_void_req_cart_status ON transaction_void_requests(cart_id, status);
+CREATE INDEX IF NOT EXISTS idx_void_req_tx          ON transaction_void_requests(transaction_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_void_req_one_pending ON transaction_void_requests(transaction_id) WHERE status = 'pending';
+
+-- 11. Pengajuan PERUBAHAN transaksi (menu / jumlah / pembayaran) memakai tabel yang sama.
+ALTER TABLE transaction_void_requests
+    ADD COLUMN IF NOT EXISTS request_type VARCHAR(10) NOT NULL DEFAULT 'void'
+        CHECK (request_type IN ('void', 'edit')),
+    ADD COLUMN IF NOT EXISTS new_data JSONB;

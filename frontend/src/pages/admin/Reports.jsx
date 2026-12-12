@@ -779,7 +779,7 @@ function Rekonsiliasi({ f }) {
       <Card
         className="mt-4"
         title="Detail shift"
-        subtitle={`${num(d.pagination.total)} shift${status ? ` berstatus ${STATUS[status][0].toLowerCase()}` : ""} • selisih = fisik − sistem`}
+        subtitle={`${num(d.pagination.total)} shift${status ? ` berstatus ${STATUS[status][0].toLowerCase()}` : ""} • sisa cup dihitung otomatis dari transaksi, cek stok fisik saat gerobak kembali`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -822,7 +822,7 @@ function Rekonsiliasi({ f }) {
                   <th className={`${th} text-left`}>SHIFT</th>
                   <th className={`${th} text-left`}>GEROBAK / LOKASI</th>
                   {[
-                    "CUP FISIK",
+                    "CUP TERPAKAI",
                     "CUP SISTEM",
                     "SELISIH CUP",
                     "SETORAN TUNAI",
