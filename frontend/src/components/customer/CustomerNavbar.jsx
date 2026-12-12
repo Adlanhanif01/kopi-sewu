@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import BrandMark from "../BrandMark.jsx";
-import Icon from "../Icon.jsx";
 import { smoothScrollTo } from "../../lib/smoothScroll";
 
 const NAV_ITEMS = [
@@ -13,6 +11,8 @@ const NAV_ITEMS = [
 export default function CustomerNavbar({ activeCartCount, totalCartCount }) {
   const [activeSection, setActiveSection] = useState("");
   const [scrolled, setScrolled] = useState(false);
+  const known = totalCartCount > 0;
+  const open = activeCartCount > 0;
 
   useEffect(() => {
     const onScroll = () => {
@@ -76,24 +76,31 @@ export default function CustomerNavbar({ activeCartCount, totalCartCount }) {
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <a
-            href="#lokasi-gerobak"
-            onClick={(e) => smoothScrollTo(e, "lokasi-gerobak")}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-soft px-3 text-[11px] font-bold text-emerald focus-visible:outline-2 focus-visible:outline-amber"
-          >
-            <span className="size-1.5 animate-pulse rounded-full bg-emerald" />
-            {activeCartCount}/{totalCartCount}
-            <span className="hidden xs:inline">Aktif</span>
-          </a>
-          <Link
-            to="/login"
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-espresso px-3.5 text-[13px] font-bold text-cream transition-colors hover:bg-espresso-raised focus-visible:outline-2 focus-visible:outline-amber"
-          >
-            <Icon name="login" size={16} className="text-amber" />
-            <span className="hidden sm:inline">Portal Staf</span>
-          </Link>
-        </div>
+        <a
+          href="#lokasi-gerobak"
+          onClick={(e) => smoothScrollTo(e, "lokasi-gerobak")}
+          className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-amber ${
+            open ? "bg-emerald-soft text-emerald" : "bg-sand text-muted"
+          }`}
+        >
+          <span
+            className={`size-2 rounded-full ${
+              open ? "animate-pulse bg-emerald" : "bg-muted/50"
+            }`}
+          />
+          {!known ? (
+            "Cek gerobak"
+          ) : open ? (
+            <>
+              <span className="xs:hidden">{activeCartCount} buka</span>
+              <span className="hidden xs:inline">
+                {activeCartCount} gerobak buka
+              </span>
+            </>
+          ) : (
+            "Semua tutup"
+          )}
+        </a>
       </div>
     </header>
   );

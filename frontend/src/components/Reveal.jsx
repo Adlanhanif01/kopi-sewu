@@ -7,18 +7,22 @@ export default function Reveal({
   className = "",
   children,
   repeat = false,
+  initial = false,
+  onShown,
 }) {
   const ref = useRef(null);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(initial);
 
   useEffect(() => {
     const el = ref.current;
+    if (initial && !repeat) return undefined;
     if (!el || typeof IntersectionObserver === "undefined")
       return setShown(true);
     const io = new IntersectionObserver(
       ([e]) => {
         if (e.isIntersecting) {
           setShown(true);
+          onShown?.();
           if (!repeat) io.disconnect();
         } else if (repeat) {
           setShown(false);
@@ -28,7 +32,7 @@ export default function Reveal({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [repeat]);
+  }, [repeat, initial]);
 
   return (
     <Tag

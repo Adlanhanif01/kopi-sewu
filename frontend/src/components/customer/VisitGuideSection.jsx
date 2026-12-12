@@ -1,61 +1,84 @@
 import Icon from "../Icon.jsx";
 import SectionHead from "./SectionHead.jsx";
-import Reveal from "../Reveal.jsx";
+import { smoothScrollTo } from "../../lib/smoothScroll";
 
 const STEPS = [
   {
     icon: "pin",
-    title: "Cek peta titik mangkal",
-    desc: "Lihat gerobak terdekat yang berstatus Mangkal beserta patokan lokasinya.",
+    title: "Cek gerobak yang buka",
+    desc: "Lihat gerobak terdekat yang sedang mangkal beserta patokan lokasinya.",
   },
   {
     icon: "coffee",
-    title: "Datang & pilih racikan",
+    title: "Datang dan pilih racikan",
     desc: "Hampiri gerobak dan pesan menu favoritmu langsung ke barista.",
   },
   {
     icon: "wallet",
     title: "Bayar tunai atau QRIS",
-    desc: "Transaksi praktis di tempat, pakai uang tunai maupun scan QRIS.",
+    desc: "Bayar di tempat dengan uang tunai atau scan QRIS.",
   },
 ];
 
 export default function VisitGuideSection() {
   return (
-    <section
-      id="cara-jajan"
-      className="mx-auto max-w-[1120px] scroll-mt-24 px-3 pb-10 pt-6 xs:px-4 sm:px-6 sm:pb-14"
-    >
-      <div className="rounded-[2rem] bg-white p-6 shadow-card sm:p-10">
+    <div id="cara-jajan" className="relative isolate scroll-mt-24">
+      {/* Lanjutan latar hangat dari katalog menu, terus ke footer */}
+      <div
+        aria-hidden="true"
+        className="menu-band-lanjut pointer-events-none absolute inset-0 -z-10"
+      />
+      <section className="mx-auto max-w-[1120px] px-4 pb-10 pt-8 sm:px-6 sm:pb-14 sm:pt-12">
         <SectionHead
-          center
-          eyebrow="Informasi Pembelian"
           title="Tiga langkah, langsung ngopi"
+          subtitle="Tidak perlu akun atau pesan lewat aplikasi."
         />
-        <div className="relative grid gap-8 md:grid-cols-3 md:gap-6">
-          <div className="absolute left-[16.6%] right-[16.6%] top-7 hidden border-t-2 border-dashed border-line md:block" />
+        <ol className="grid gap-3 md:grid-cols-3 md:gap-5">
           {STEPS.map((s, i) => (
-            <Reveal
+            <li
               key={s.title}
-              delay={i * 110}
-              className="relative flex items-start gap-4 text-left md:flex-col md:items-center md:text-center"
+              className="flex gap-4 rounded-3xl bg-white p-5 shadow-card md:flex-col md:gap-5 md:p-6"
             >
-              <span className="bg-gradient-amber relative grid size-14 shrink-0 place-items-center rounded-2xl text-white shadow-cta">
-                <Icon name={s.icon} size={24} />
-                <span className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-espresso text-[11px] font-extrabold text-cream ring-2 ring-white">
-                  {i + 1}
-                </span>
+              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-amber-soft text-amber-deep">
+                <Icon name={s.icon} size={22} />
               </span>
               <div>
-                <h3 className="text-lg text-espresso">{s.title}</h3>
-                <p className="mt-1 max-w-[16rem] text-sm leading-relaxed text-muted md:mx-auto">
+                <h3 className="text-lg leading-snug text-espresso">
+                  <span className="text-amber-deep">{i + 1}.</span> {s.title}
+                </h3>
+                <p className="mt-1 text-sm leading-relaxed text-muted">
                   {s.desc}
                 </p>
               </div>
-            </Reveal>
+            </li>
           ))}
+        </ol>
+        <div className="bg-gradient-espresso relative isolate mt-5 overflow-hidden rounded-3xl p-5 text-cream shadow-float sm:mt-6 sm:p-7 md:flex md:items-center md:justify-between md:gap-6">
+          <div className="dots-light pointer-events-none absolute inset-0 -z-10 opacity-60" />
+          <div className="pointer-events-none absolute -right-16 -top-16 -z-10 size-56 rounded-full bg-amber/25 blur-3xl" />
+          <div className="flex items-start gap-4">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/10 text-amber ring-1 ring-white/10">
+              <Icon name="pin" size={22} />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-xl leading-snug text-cream sm:text-2xl">
+                Gerobak mana yang buka?
+              </h3>
+              <p className="mt-1 text-sm leading-relaxed text-espresso-muted">
+                Lihat posisi gerobak terdekat di peta, langsung dari rider.
+              </p>
+            </div>
+          </div>
+          <a
+            href="#lokasi-gerobak"
+            onClick={(e) => smoothScrollTo(e, "lokasi-gerobak")}
+            className="bg-gradient-amber mt-5 inline-flex h-12 w-full shrink-0 items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-bold text-white shadow-cta transition active:scale-[.97] focus-visible:outline-2 focus-visible:outline-amber md:mt-0 md:w-auto"
+          >
+            <Icon name="navigation" size={18} />
+            Lihat gerobak
+          </a>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

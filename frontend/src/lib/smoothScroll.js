@@ -16,6 +16,10 @@ export function smoothScrollTo(e, targetId, offset = 76) {
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
 
+  // Scroll-snap dimatikan sementara agar tidak menarik balik animasi ini
+  const root = document.documentElement;
+  root.style.scrollSnapType = "none";
+
   function step(currentTime) {
     if (startTime === null) startTime = currentTime;
     const elapsed = currentTime - startTime;
@@ -25,9 +29,11 @@ export function smoothScrollTo(e, targetId, offset = 76) {
 
     if (elapsed < duration) {
       requestAnimationFrame(step);
+    } else {
+      root.style.scrollSnapType = "";
     }
   }
 
   requestAnimationFrame(step);
-  window.history.pushState(null, '', `#${targetId}`);
+  window.history.pushState(null, "", `#${targetId}`);
 }

@@ -225,3 +225,167 @@ h3,
   background: none;
   border: 0;
 }
+
+/* ───────────── Hero pelanggan: gambar promo bergerak mengikuti scroll ─────────────
+   --e (0→1) = seberapa jauh panggung sudah masuk layar, --d = jarak dari tengah layar.
+   Keduanya diisi HeroDrinkShowcase saat scroll; tanpa JS nilainya 1/0 (tampilan diam). */
+.stage {
+  --e: 1;
+  --d: 0;
+}
+.stage-parallax {
+  transform: translate3d(0, calc(var(--d) * -34px), 0);
+  will-change: transform;
+}
+.stage-cup {
+  opacity: min(1, calc(var(--e) * 2.2));
+  transform: translate3d(0, calc((1 - var(--e)) * 22%), 0)
+    scale(calc(0.72 + 0.28 * var(--e))) rotate(calc((1 - var(--e)) * -10deg));
+  transform-origin: 50% 85%;
+  will-change: transform, opacity;
+}
+.stage-img {
+  transform: translate3d(0, calc((1 - var(--e)) * 22%), 0)
+    scale(calc(0.72 + 0.28 * var(--e))) rotate(calc((1 - var(--e)) * -10deg));
+  transform-origin: 50% 85%;
+}
+.stage-arch-back {
+  transform: translate3d(
+    calc((1 - var(--e)) * -22px),
+    calc((1 - var(--e)) * 22px),
+    0
+  );
+}
+.stage-chip {
+  opacity: clamp(0, calc((var(--e) - 0.25) * 2.6), 1);
+  transform: translate3d(0, calc((1 - var(--e)) * 20px), 0);
+}
+@keyframes cup-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8%, 0) scale(0.9) rotate(-5deg);
+  }
+}
+@media (min-width: 64rem) and (prefers-reduced-motion: no-preference) {
+  .stage-cup,
+  .stage-img {
+    animation: cup-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s backwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-parallax,
+  .stage-cup,
+  .stage-arch-back,
+  .stage-chip {
+    transform: none;
+    opacity: 1;
+  }
+  /* .stage-img sengaja TIDAK dipaksa opacity:1 — opacity-nya diatur class Tailwind (aktif=100, berikutnya=0).
+     Kalau dipaksa, foto "berikutnya" ikut tampil di atas foto aktif dan saling ditumpuk. */
+  .stage-img {
+    transform: none;
+  }
+}
+
+/* ───────────── Latar menu: peralihan warna halus mengikuti scroll (--p diisi MenuCatalog) ───────────── */
+.menu-wrap {
+  --p: 1;
+}
+.menu-band {
+  opacity: var(--p);
+  background:
+    radial-gradient(
+      ellipse 55% 30% at 88% 34%,
+      rgba(230, 126, 34, 0.09),
+      transparent 70%
+    ),
+    linear-gradient(180deg, #f8ecdb 0%, #f5e6d0 35%, #fbf3e7 100%);
+  /* Masker hanya memudarkan tepi atas. Bagian bawah dibiarkan penuh (#fbf3e7, hampir putih krem) supaya
+     nyambung ke .menu-band-lanjut di bawahnya, lalu terus sampai footer. */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+  transform: translate3d(0, calc((1 - var(--p)) * 36px), 0);
+  will-change: opacity, transform;
+}
+/* Lanjutan latar hangat untuk "Tiga langkah" → footer. Warna atas (#fbf3e7) = warna bawah .menu-band,
+   warna bawah = warna latar footer (#f9efe0) di CustomerLayout. Dibuat terang agar teks nyaman dibaca. */
+.menu-band-lanjut {
+  background: linear-gradient(180deg, #fbf3e7 0%, #fcf7ef 50%, #f9efe0 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-band {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Kartu menu: muncul sekali dengan fade + naik + sedikit membesar */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal.reveal-card {
+    transform: translateY(32px) scale(0.96);
+    transition-duration: 0.8s;
+  }
+  .reveal.reveal-card.in {
+    transform: none;
+  }
+}
+
+/* ───────────── Hero HP: satu layar penuh, lalu geser "menempel" ke panel berikutnya ─────────────
+   4.75rem = tinggi navbar / ruang navigasi bawah. Memakai scroll-snap bawaan browser.
+   Layar yang sangat pendek (mis. HP posisi miring) tidak dipaksa satu layar. */
+@media (max-width: 47.99rem) and (min-height: 540px) {
+  html:has(.hero-screen) {
+    scroll-snap-type: y proximity;
+  }
+  .hero-screen {
+    min-height: calc(100svh - 4.75rem);
+    padding-bottom: 4.75rem;
+    scroll-snap-align: start;
+    scroll-margin-top: 5rem;
+  }
+  .hero-next {
+    scroll-snap-align: start;
+    scroll-margin-top: 4.75rem;
+  }
+}
+/* Di HP gambar promo diam: tidak ikut miring / membesar saat di-scroll */
+@media (max-width: 47.99rem) {
+  .stage-parallax,
+  .stage-cup,
+  .stage-arch-back,
+  .stage-chip {
+    transform: none;
+    opacity: 1;
+  }
+  /* .stage-img sengaja TIDAK dipaksa opacity:1 — opacity-nya diatur class Tailwind (aktif=100, berikutnya=0).
+     Kalau dipaksa, foto "berikutnya" ikut tampil di atas foto aktif dan saling ditumpuk. */
+  .stage-img {
+    transform: none;
+  }
+}
+/* HP pendek: rapatkan jarak supaya seluruh layar utama tetap muat */
+@media (max-width: 47.99rem) and (max-height: 700px) {
+  .hero-card {
+    padding-block: 1rem;
+  }
+  .hero-card p {
+    display: none;
+  }
+  .hero-card .hero-actions {
+    margin-top: 0.75rem;
+  }
+  .hero-card .hero-actions > * {
+    height: 2.75rem;
+  }
+}
+@keyframes hero-cup-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-cup {
+    animation: hero-cup-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}

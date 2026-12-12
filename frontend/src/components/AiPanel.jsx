@@ -19,6 +19,7 @@ export default function AiPanel({ carts, dateRange }) {
   const [msgs, setMsgs] = useState([]);
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [sessionId] = useState(
     () => `sess-${Math.random().toString(36).slice(2, 10)}`,
   );
@@ -50,7 +51,31 @@ export default function AiPanel({ carts, dateRange }) {
   };
 
   return (
-    <aside className="flex flex-col rounded-2xl bg-white shadow-card xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:overflow-hidden">
+    <>
+      {!chatOpen && (
+        <button
+          type="button"
+          onClick={() => setChatOpen(true)}
+          aria-label="Buka Asisten AI"
+          aria-expanded={false}
+          aria-controls="ai-chat-panel"
+          className="fixed right-4 z-40 grid size-14 place-items-center rounded-full bg-gradient-amber text-white shadow-cta transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber xl:hidden"
+          style={{
+            bottom: "calc(env(safe-area-inset-bottom, 0px) + 1.5rem)",
+          }}
+        >
+          <Icon name="sparkles" size={24} />
+        </button>
+      )}
+      <aside
+        id="ai-chat-panel"
+        className={`flex flex-col overflow-hidden rounded-2xl bg-white shadow-card ${
+          chatOpen
+            ? "fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] right-4 z-50 h-[min(42rem,calc(100dvh-2rem))] w-[min(24rem,calc(100vw-2rem))] xl:bottom-auto xl:right-auto xl:z-auto xl:h-auto xl:w-auto"
+            : "hidden xl:flex"
+        } xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)]`}
+        aria-label="Asisten AI"
+      >
       <header className="flex items-center gap-3 border-b border-line p-4">
         <span
           className="bg-gradient-amber grid size-10 place-items-center rounded-xl text-white"
@@ -67,6 +92,14 @@ export default function AiPanel({ carts, dateRange }) {
             {offline ? "Mode cadangan" : "Siap menjawab"}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setChatOpen(false)}
+          aria-label="Tutup Asisten AI"
+          className="ml-auto grid size-9 place-items-center rounded-lg text-muted hover:bg-sand hover:text-espresso focus-visible:outline-2 focus-visible:outline-amber xl:hidden"
+        >
+          <Icon name="x" size={18} />
+        </button>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -201,6 +234,7 @@ export default function AiPanel({ carts, dateRange }) {
           </button>
         </form>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }
