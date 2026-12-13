@@ -193,7 +193,7 @@ export default function HeroSection({
                 />
               </div>
 
-              {/* HP: kipas tiga menu besar, mengisi sisa tinggi layar */}
+              {/* HP saja: kipas tiga menu besar, mengisi sisa tinggi layar. Tablet & desktop tanpa kipas. */}
               <div className="relative mt-4 min-h-[9rem] max-h-[18rem] flex-1 md:hidden [@media(max-height:620px)]:min-h-[6.5rem]">
                 <div className="absolute inset-0 flex justify-center">
                   <HeroCups
@@ -211,11 +211,6 @@ export default function HeroSection({
                     cerita baru.
                   </span>
                 </h1>
-                <HeroCups
-                  menus={menus}
-                  onSelectMenu={onSelectMenu}
-                  className="hidden aspect-[4/5] md:block md:w-48 lg:hidden"
-                />
               </div>
 
               <p className="mt-3 max-w-md md:mt-5 text-[15px] leading-relaxed text-espresso-muted sm:text-base">
