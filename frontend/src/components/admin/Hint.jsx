@@ -65,11 +65,15 @@ export function HowToRead({
   children,
 }) {
   const [open, setOpen] = useState(() => {
+    // Pilihan tersimpan menang. Belum pernah dipilih: terbuka di layar lebar, tertutup di HP
+    // supaya filter dan angka utama langsung terlihat tanpa menggulir.
     try {
-      return localStorage.getItem(KEY(id)) !== "0";
+      const saved = localStorage.getItem(KEY(id));
+      if (saved !== null) return saved !== "0";
     } catch {
-      return true;
+      /* abaikan */
     }
+    return window.matchMedia("(min-width: 640px)").matches;
   });
   const toggle = (e) => {
     const next = e.currentTarget.open;

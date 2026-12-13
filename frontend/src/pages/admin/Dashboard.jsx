@@ -14,7 +14,6 @@ import {
   YAxis,
 } from "recharts";
 import Card from "../../components/Card.jsx";
-import AiPanel from "../../components/AiPanel.jsx";
 import Kpi from "../../components/Kpi.jsx";
 import Icon from "../../components/Icon.jsx";
 import FilterBar from "../../components/FilterBar.jsx";
@@ -200,7 +199,7 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="min-w-0">
       <div className="min-w-0">
         {header}
         <HowToRead id="ringkasan">
@@ -222,7 +221,7 @@ export default function Dashboard() {
         </HowToRead>
         <FilterBar />
 
-        <div className="mt-4 grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
+        <div className="mt-4 grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3 lg:[&>*:nth-child(5)]:col-span-2 2xl:grid-cols-5 2xl:[&>*:nth-child(5)]:col-span-1">
           <Kpi
             reveal
             accent
@@ -781,9 +780,7 @@ export default function Dashboard() {
                 }
                 aria-live="polite"
                 title={
-                  spreadsheet.data?.last_error ||
-                  spreadsheet.error ||
-                  undefined
+                  spreadsheet.data?.last_error || spreadsheet.error || undefined
                 }
                 className={`max-w-56 truncate text-xs ${
                   spreadsheet.error || spreadsheet.data?.last_error
@@ -795,11 +792,11 @@ export default function Dashboard() {
                   ? "Status spreadsheet tidak tersedia"
                   : spreadsheet.data?.last_error
                     ? `Sinkronisasi gagal: ${spreadsheet.data.last_error}`
-                  : !spreadsheet.data?.sync_enabled
-                    ? "Sinkronisasi belum dikonfigurasi"
-                    : spreadsheet.data.pending_count > 0
-                      ? `${num(spreadsheet.data.pending_count)} transaksi menunggu sinkronisasi`
-                      : "Semua transaksi tersinkron"}
+                    : !spreadsheet.data?.sync_enabled
+                      ? "Sinkronisasi belum dikonfigurasi"
+                      : spreadsheet.data.pending_count > 0
+                        ? `${num(spreadsheet.data.pending_count)} transaksi menunggu sinkronisasi`
+                        : "Semua transaksi tersinkron"}
               </span>
               <Link to="/admin/transaksi" className={btnGhost}>
                 Lihat semua
@@ -912,8 +909,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Bagian AI dikerjakan divisi lain: hanya AiPanel.jsx + lib/aiChat.js + endpoint /ai/chat yang perlu disentuh. */}
-      <AiPanel carts={carts} dateRange={{ start: f.start, end: f.end }} />
+      {/* Asisten AI kini global: components/ai/AiChatWidget.jsx dipasang di layouts/AdminLayout.jsx. */}
     </div>
   );
 }

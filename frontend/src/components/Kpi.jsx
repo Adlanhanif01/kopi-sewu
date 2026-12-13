@@ -15,7 +15,7 @@ export default function Kpi({
 }) {
   const card = (
     <div
-      className={`min-w-0 rounded-2xl p-4 shadow-card ${accent ? "bg-gradient-espresso text-cream" : "bg-white"}`}
+      className={`min-w-0 rounded-2xl p-4 shadow-card ${accent ? "bg-gradient-espresso text-cream" : "bg-white ring-1 ring-line/60"}`}
     >
       <div className="flex items-start justify-between gap-2">
         <p
@@ -33,7 +33,7 @@ export default function Kpi({
           ))}
       </div>
       <p
-        className={`mt-1.5 truncate font-display text-xl sm:text-2xl ${accent ? "text-cream" : "text-espresso"}`}
+        className={`mt-1.5 font-display text-[clamp(1.1rem,5vw,1.35rem)] leading-tight tabular-nums break-words sm:text-2xl ${accent ? "text-cream" : "text-espresso"}`}
       >
         {value}
       </p>
@@ -49,7 +49,7 @@ export default function Kpi({
   );
 
   return reveal ? (
-    <Reveal repeat delay={revealDelay} className="min-w-0">
+    <Reveal delay={revealDelay} className="min-w-0">
       {card}
     </Reveal>
   ) : (

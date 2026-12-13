@@ -11,7 +11,7 @@ export default function Card({
 }) {
   const card = (
     <section
-      className={`min-w-0 rounded-2xl bg-white p-4 shadow-card sm:p-5 ${className}`}
+      className={`min-w-0 rounded-2xl bg-white p-4 shadow-card ring-1 ring-line/60 sm:p-5 ${className}`}
     >
       {(title || action) && (
         <header className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -33,7 +33,7 @@ export default function Card({
   );
 
   return reveal ? (
-    <Reveal repeat delay={revealDelay} className="min-w-0">
+    <Reveal delay={revealDelay} className="min-w-0">
       {card}
     </Reveal>
   ) : (

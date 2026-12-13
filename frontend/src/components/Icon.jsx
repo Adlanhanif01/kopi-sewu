@@ -51,6 +51,12 @@ const PATHS = {
       <path d="M12 7.5v5M12 16.2h.01" />
     </>
   ),
+  chat: (
+    <>
+      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" />
+      <path d="M8 12h.01M12 12h.01M16 12h.01" />
+    </>
+  ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   checkCircle: (
     <>
