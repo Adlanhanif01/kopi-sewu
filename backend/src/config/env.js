@@ -19,6 +19,13 @@ export const env = {
   staffClosingTime: process.env.STAFF_CLOSING_TIME ?? "22:00",
   aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8000",
   aiTimeoutMs: Number(process.env.AI_SERVICE_TIMEOUT_MS ?? 15000),
+  // Nama tempat dari koordinat GPS gerobak. Tanpa kunci Google memakai OpenStreetMap Nominatim.
+  googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY ?? "",
+  // Mati otomatis saat `node --test` supaya tes tidak memanggil jaringan.
+  reverseGeocode: bool(
+    process.env.REVERSE_GEOCODE,
+    !process.env.NODE_TEST_CONTEXT,
+  ),
   spreadsheetUrl: process.env.SPREADSHEET_URL ?? "",
   spreadsheetWebhookUrl: process.env.SPREADSHEET_WEBHOOK_URL ?? "",
   spreadsheetWebhookToken: process.env.SPREADSHEET_WEBHOOK_TOKEN ?? "",
