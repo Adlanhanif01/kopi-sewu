@@ -33,7 +33,8 @@ import {
 //   GET   /admin/transactions/compare           perbandingan cepat bulan terpilih vs bulan sebelumnya
 //   GET   /admin/menu                           katalog + performa penjualan
 //   POST  /admin/menu                           tambah menu baru (menu_id dibuat otomatis)
-//   PATCH /admin/menu/:menu_id                  ubah harga / HPP / ketersediaan
+//   PATCH /admin/menu/:menu_id                  ubah detail / harga / ketersediaan
+//   DELETE /admin/menu/:menu_id                 hapus menu yang belum punya riwayat transaksi
 const router = Router();
 
 /* ───────────────────────────── ARMADA ───────────────────────────── */
@@ -1081,6 +1082,14 @@ router.post("/menu", async (req, res, next) => {
 
 const menuPatch = z
   .object({
+    menu_name: z
+      .string({ message: "Nama menu wajib diisi" })
+      .trim()
+      .min(2, "Nama menu minimal 2 huruf")
+      .max(60, "Nama menu maksimal 60 karakter"),
+    category: z.enum(["Kopi", "Non Kopi", "Botolan"], {
+      message: "Pilih kategori menu",
+    }),
     price: z
       .number({ message: "Harga harus angka" })
       .int("Harga harus bilangan bulat")
@@ -1092,6 +1101,14 @@ const menuPatch = z
       .min(0, "HPP tidak boleh negatif")
       .max(1_000_000),
     is_available: z.boolean({ message: "is_available harus true/false" }),
+    image_url: z
+      .string()
+      .trim()
+      .max(500, "Tautan foto terlalu panjang")
+      .refine(
+        (v) => v === "" || /^https:\/\//.test(v),
+        "Tautan foto harus diawali https://",
+      ),
   })
   .partial()
   .refine((o) => Object.keys(o).length > 0, "Tidak ada perubahan yang dikirim");
@@ -1100,27 +1117,99 @@ router.patch("/menu/:menu_id", async (req, res, next) => {
   try {
     const patch = parse(menuPatch, req.body);
     const cur = await query(
-      "SELECT price, hpp_asumsi FROM menu WHERE menu_id = $1",
+      `SELECT menu_name, category, price, hpp_asumsi, image_gdrive_url
+         FROM menu WHERE menu_id = $1`,
       [req.params.menu_id],
     );
     if (!cur.rows[0])
       return res
         .status(404)
         .json({ error: "NOT_FOUND", message: "Menu tidak ditemukan" });
-    const price = patch.price ?? cur.rows[0].price;
-    const hpp = patch.hpp_asumsi ?? cur.rows[0].hpp_asumsi;
+    const current = cur.rows[0];
+    const price = patch.price ?? current.price;
+    const hpp = patch.hpp_asumsi ?? current.hpp_asumsi;
+    const menuName = patch.menu_name ?? current.menu_name;
+    const category = patch.category ?? current.category;
     // Hanya dicek saat angka diubah, agar saklar Tersedia/Habis tidak pernah tertahan data lama.
     const editsMoney =
       patch.price !== undefined || patch.hpp_asumsi !== undefined;
     if (editsMoney && hpp > price)
       throw badRequest("HPP tidak boleh lebih besar dari harga jual");
-    const { rows } = await query(
-      `UPDATE menu SET price = $2, hpp_asumsi = $3, is_available = COALESCE($4, is_available)
-        WHERE menu_id = $1
-    RETURNING menu_id, menu_name, price, hpp_asumsi, estimated_margin, is_available`,
-      [req.params.menu_id, price, hpp, patch.is_available ?? null],
+    const duplicate = await query(
+      `SELECT 1 FROM menu
+        WHERE LOWER(menu_name) = LOWER($1) AND menu_id <> $2`,
+      [menuName, req.params.menu_id],
     );
-    res.json({ menu: rows[0] });
+    if (duplicate.rows[0])
+      throw httpError(409, "DUPLICATE", `Menu bernama "${menuName}" sudah ada`);
+    const imageUrl =
+      patch.image_url === undefined
+        ? current.image_gdrive_url
+        : patch.image_url || null;
+    try {
+      const { rows } = await query(
+        `UPDATE menu
+            SET menu_name = $2, category = $3, unit_type = $4, price = $5,
+                hpp_asumsi = $6, image_gdrive_url = $7,
+                is_available = COALESCE($8, is_available)
+          WHERE menu_id = $1
+      RETURNING menu_id, menu_name, category, unit_type, price, hpp_asumsi,
+                estimated_margin, is_available, image_gdrive_url`,
+        [
+          req.params.menu_id,
+          menuName,
+          category,
+          category === "Botolan" ? "botol" : "cup",
+          price,
+          hpp,
+          imageUrl,
+          patch.is_available ?? null,
+        ],
+      );
+      const { image_gdrive_url, ...menu } = rows[0];
+      res.json({ menu: { ...menu, image_url: driveImageUrl(image_gdrive_url) } });
+    } catch (e) {
+      if (e.code === "23505")
+        throw httpError(409, "DUPLICATE", `Menu bernama "${menuName}" sudah ada`);
+      throw e;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete("/menu/:menu_id", async (req, res, next) => {
+  try {
+    const id = req.params.menu_id;
+    const found = await query("SELECT menu_name FROM menu WHERE menu_id = $1", [
+      id,
+    ]);
+    if (!found.rows[0])
+      throw httpError(404, "NOT_FOUND", "Menu tidak ditemukan");
+
+    const used = await query(
+      "SELECT 1 FROM transactions WHERE menu_id = $1 LIMIT 1",
+      [id],
+    );
+    if (used.rows[0])
+      throw httpError(
+        409,
+        "CONFLICT",
+        "Menu ini punya riwayat penjualan sehingga tidak bisa dihapus. Tandai sebagai habis agar tidak muncul untuk dijual.",
+      );
+
+    try {
+      await query("DELETE FROM menu WHERE menu_id = $1", [id]);
+    } catch (e) {
+      if (e.code === "23503")
+        throw httpError(
+          409,
+          "CONFLICT",
+          "Menu masih dipakai data lain sehingga tidak bisa dihapus.",
+        );
+      throw e;
+    }
+    res.json({ menu_id: id, message: `${found.rows[0].menu_name} dihapus.` });
   } catch (e) {
     next(e);
   }

@@ -14,13 +14,20 @@ const CATS = [
 
 const digits = (v) => v.replace(/\D/g, "");
 
-/** Form tambah menu baru. Tersimpan ke tabel `menu` (POST /admin/menu) dan otomatis muncul di portal staf & halaman pelanggan. */
-export default function AddMenuForm({ onAdded, onCancel }) {
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("Kopi");
-  const [price, setPrice] = useState("");
-  const [hpp, setHpp] = useState("");
-  const [photo, setPhoto] = useState("");
+/** Form tambah/edit menu; data tersimpan di katalog admin dan portal menu. */
+export default function AddMenuForm({
+  menu,
+  onAdded,
+  onUpdated,
+  onDeleted,
+  onCancel,
+}) {
+  const editing = Boolean(menu);
+  const [name, setName] = useState(menu?.menu_name ?? "");
+  const [category, setCategory] = useState(menu?.category ?? "Kopi");
+  const [price, setPrice] = useState(menu ? String(menu.price) : "");
+  const [hpp, setHpp] = useState(menu ? String(menu.hpp_asumsi) : "");
+  const [photo, setPhoto] = useState(menu?.image_url ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -44,17 +51,35 @@ export default function AddMenuForm({ onAdded, onCancel }) {
     setBusy(true);
     setErr("");
     try {
-      const r = await api(EP.adminMenu, {
-        method: "POST",
-        body: JSON.stringify({
-          menu_name: name.trim(),
-          category,
-          price: p,
-          hpp_asumsi: h,
-          image_url: photo.trim(),
-        }),
-      });
-      onAdded(r.menu);
+      const r = await api(
+        editing ? EP.adminMenuItem(menu.menu_id) : EP.adminMenu,
+        {
+          method: editing ? "PATCH" : "POST",
+          body: JSON.stringify({
+            menu_name: name.trim(),
+            category,
+            price: p,
+            hpp_asumsi: h,
+            image_url: photo.trim(),
+          }),
+        },
+      );
+      if (editing) onUpdated(r.menu);
+      else onAdded(r.menu);
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await api(EP.adminMenuItem(menu.menu_id), { method: "DELETE" });
+      onDeleted(menu);
     } catch (e2) {
       setErr(e2.message);
     } finally {
@@ -75,10 +100,13 @@ export default function AddMenuForm({ onAdded, onCancel }) {
           </span>
           <div className="min-w-0">
             <h2 className="font-display text-lg leading-tight text-espresso">
-              Tambah menu baru
+              {editing ? "Edit menu" : "Tambah menu baru"}
             </h2>
             <p className="mt-0.5 text-[12.5px] leading-snug text-muted">
-              Langsung muncul di kasir staf dan halaman pelanggan. Dijual per{" "}
+              {editing
+                ? "Perbarui detail menu yang sudah ada."
+                : "Langsung muncul di kasir staf dan halaman pelanggan."}{" "}
+              Dijual per{" "}
               {unit}.
             </p>
           </div>
@@ -198,9 +226,20 @@ export default function AddMenuForm({ onAdded, onCancel }) {
       )}
       <div className="mt-5 flex flex-wrap gap-2">
         <button type="submit" disabled={!valid || busy} className={btnPrimary}>
-          <Icon name="plus" size={17} />
-          {busy ? "Menyimpan…" : "Simpan menu"}
+          <Icon name={editing ? "check" : "plus"} size={17} />
+          {busy ? "Menyimpan…" : editing ? "Simpan perubahan" : "Simpan menu"}
         </button>
+        {editing && (
+          <button
+            type="button"
+            onClick={remove}
+            disabled={busy}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-red ring-1 ring-red/25 transition-colors hover:bg-red-soft focus-visible:outline-2 focus-visible:outline-red disabled:opacity-50"
+          >
+            <Icon name="trash" size={16} />
+            {busy ? "Memproses…" : "Hapus menu"}
+          </button>
+        )}
         <button
           type="button"
           onClick={onCancel}

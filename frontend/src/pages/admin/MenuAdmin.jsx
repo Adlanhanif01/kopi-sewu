@@ -6,7 +6,6 @@ import AddMenuForm from "../../components/admin/AddMenuForm.jsx";
 import { HowToRead, Term } from "../../components/admin/Hint.jsx";
 import Icon from "../../components/Icon.jsx";
 import {
-  btnPrimary,
   LoadState,
   PageHeader,
   Pill,
@@ -24,31 +23,10 @@ const CATS = [
   ["Non Kopi", "Non Kopi"],
   ["Botolan", "Botolan"],
 ];
-// State & aksi satu kartu menu.
+// Aksi ketersediaan langsung tersimpan; detail harga diubah lewat form edit.
 function useRowEdit(m, onSaved) {
-  const [price, setPrice] = useState(String(m.price));
-  const [hpp, setHpp] = useState(String(m.hpp_asumsi));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const dirty = Number(price) !== m.price || Number(hpp) !== m.hpp_asumsi;
-  const margin =
-    Number(price) > 0
-      ? Math.round(((Number(price) - Number(hpp)) / Number(price)) * 1000) / 10
-      : 0;
-  // Aturan sama dengan server; kolom kosong tidak boleh tersimpan sebagai 0.
-  const invalid =
-    price === "" || hpp === ""
-      ? "Harga dan modal wajib diisi."
-      : Number(price) < 1000
-        ? "Harga jual minimal Rp 1.000."
-        : Number(hpp) > Number(price)
-          ? "Modal tidak boleh lebih besar dari harga jual."
-          : "";
-  const reset = () => {
-    setPrice(String(m.price));
-    setHpp(String(m.hpp_asumsi));
-    setErr("");
-  };
   const patch = async (body) => {
     setBusy(true);
     setErr("");
@@ -64,21 +42,7 @@ function useRowEdit(m, onSaved) {
       setBusy(false);
     }
   };
-  const save = () => patch({ price: Number(price), hpp_asumsi: Number(hpp) });
-  return {
-    price,
-    setPrice,
-    hpp,
-    setHpp,
-    busy,
-    err,
-    dirty,
-    margin,
-    invalid,
-    reset,
-    patch,
-    save,
-  };
+  return { busy, err, patch };
 }
 
 function Thumb({ m }) {
@@ -105,24 +69,6 @@ const Baru = () => (
   </span>
 );
 
-function MoneyInput({ label, value, onChange, ariaLabel }) {
-  return (
-    <label className="block text-[11.5px] font-semibold text-muted">
-      {label}
-      <span className="group mt-1 flex items-center rounded-xl border border-line bg-white transition focus-within:border-amber focus-within:ring-4 focus-within:ring-amber/15">
-        <span className="pl-3 text-xs font-semibold text-muted">Rp</span>
-        <input
-          className="min-h-11 w-full min-w-0 bg-transparent px-2.5 text-right font-display text-base tabular-nums text-espresso focus:outline-none"
-          inputMode="numeric"
-          aria-label={ariaLabel}
-          value={value}
-          onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
-        />
-      </span>
-    </label>
-  );
-}
-
 function Stat({ label, value, sub, tone = "text-espresso" }) {
   return (
     <div className="min-w-0 px-2 py-2 sm:px-2.5">
@@ -137,21 +83,17 @@ function Stat({ label, value, sub, tone = "text-espresso" }) {
   );
 }
 
-function MenuCard({ m, onSaved, fresh }) {
+function MenuCard({ m, onSaved, fresh, onEdit }) {
   const r = useRowEdit(m, onSaved);
-  const filled = r.price !== "" && r.hpp !== "";
-  const profit = Number(r.price) - Number(r.hpp);
-  const message = (r.dirty && r.invalid) || r.err;
+  const profit = m.price - m.hpp_asumsi;
   return (
     <li
       className={`flex min-w-0 flex-col rounded-2xl border p-3.5 transition-all duration-300 sm:p-4 ${
-        r.dirty
-          ? "border-amber/60 bg-white shadow-card ring-4 ring-amber/10"
-          : fresh
-            ? "border-emerald/40 bg-emerald-soft/40"
-            : m.is_available
-              ? "border-line bg-white hover:border-amber/40 hover:shadow-card"
-              : "border-line bg-cream/70"
+        fresh
+          ? "border-emerald/40 bg-emerald-soft/40"
+          : m.is_available
+            ? "border-line bg-white hover:border-amber/40 hover:shadow-card"
+            : "border-line bg-cream/70"
       }`}
     >
       <div className="flex items-start gap-3">
@@ -186,25 +128,25 @@ function MenuCard({ m, onSaved, fresh }) {
       </div>
 
       <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-        <MoneyInput
-          label="Harga jual"
-          ariaLabel={`Harga ${m.menu_name}`}
-          value={r.price}
-          onChange={r.setPrice}
-        />
-        <MoneyInput
-          label="Modal (HPP)"
-          ariaLabel={`HPP ${m.menu_name}`}
-          value={r.hpp}
-          onChange={r.setHpp}
-        />
+        <div className="rounded-xl bg-cream px-3 py-2.5">
+          <p className="text-[11px] font-semibold text-muted">Harga jual</p>
+          <p className="mt-0.5 font-display text-base tabular-nums text-espresso">
+            {rupiah(m.price)}
+          </p>
+        </div>
+        <div className="rounded-xl bg-cream px-3 py-2.5">
+          <p className="text-[11px] font-semibold text-muted">Modal / HPP</p>
+          <p className="mt-0.5 font-display text-base tabular-nums text-espresso">
+            {rupiah(m.hpp_asumsi)}
+          </p>
+        </div>
       </div>
 
       <div className="mt-2.5 grid grid-cols-3 divide-x divide-line rounded-xl bg-cream ring-1 ring-line/60">
         <Stat
           label={`Untung/${m.unit_type}`}
-          value={filled ? rupiah(profit) : "—"}
-          sub={filled ? `${persen(r.margin)}%` : "—"}
+          value={rupiah(profit)}
+          sub={`${persen(m.margin_pct)}%`}
           tone={profit < 0 ? "text-red" : "text-emerald"}
         />
         <Stat label="Terjual" value={num(m.qty_sold)} sub={m.unit_type} />
@@ -216,38 +158,23 @@ function MenuCard({ m, onSaved, fresh }) {
       </div>
 
       <div className="mt-auto">
-        {message && (
+        {r.err && (
           <p
             role="alert"
             className="mt-2.5 flex items-start gap-2 rounded-xl bg-red-soft px-3 py-2 text-xs font-semibold text-red"
           >
             <Icon name="alert" size={15} className="mt-px shrink-0" />
-            {message}
+            {r.err}
           </p>
         )}
-        <div className={`mt-3 gap-2 ${r.dirty ? "flex" : "hidden sm:flex"}`}>
-          {r.dirty && (
-            <button
-              type="button"
-              onClick={r.reset}
-              disabled={r.busy}
-              className="min-h-11 rounded-xl px-4 text-sm font-semibold text-muted ring-1 ring-line transition-colors hover:bg-sand hover:text-espresso focus-visible:outline-2 focus-visible:outline-amber"
-            >
-              Batal
-            </button>
-          )}
+        <div className="mt-3 flex gap-2">
           <button
             type="button"
-            className={`${btnPrimary} flex-1`}
-            disabled={!r.dirty || r.busy || Boolean(r.invalid)}
-            onClick={r.save}
+            onClick={() => onEdit(m)}
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-espresso ring-1 ring-line transition-colors hover:bg-sand focus-visible:outline-2 focus-visible:outline-amber"
           >
-            <Icon name="check" size={16} />
-            {r.busy
-              ? "Menyimpan…"
-              : r.dirty
-                ? "Simpan perubahan"
-                : "Belum ada perubahan"}
+            <Icon name="edit" size={16} />
+            Edit menu
           </button>
         </div>
       </div>
@@ -260,7 +187,9 @@ export default function MenuAdmin() {
   const res = useApi(f.ready ? `${EP.adminMenu}?${f.qs()}` : null);
   const [cat, setCat] = useState("semua");
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [added, setAdded] = useState(null);
+  const [notice, setNotice] = useState("");
   if (res.error && !res.data) return <LoadState error={res.error} />;
   if (!res.data) return <LoadState />;
   const all = res.data.menu;
@@ -288,6 +217,7 @@ export default function MenuAdmin() {
                 type="button"
                 onClick={() => {
                   setAdded(null);
+                  setEditing(null);
                   setAdding(true);
                 }}
                 className="bg-gradient-amber inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-espresso shadow-cta transition hover:brightness-105 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber max-sm:order-1 sm:w-auto"
@@ -305,21 +235,40 @@ export default function MenuAdmin() {
           harga jual dikurangi modal.
         </p>
         <p>
-          Ubah angka lalu tekan <b>Simpan</b>. Saklar <b>Tersedia/Habis</b>{" "}
-          langsung berlaku tanpa perlu Simpan. Transaksi lama tidak ikut
-          berubah.
+          Pilih <b>Edit menu</b> untuk mengubah detail dan harga. Saklar{" "}
+          <b>Tersedia/Habis</b> langsung berlaku tanpa perlu Simpan. Transaksi
+          lama tidak ikut berubah.
         </p>
         <p>
           Punya menu baru? Tekan tombol <b>Tambah menu</b> di kanan atas.
         </p>
       </HowToRead>
-      {adding && (
+      {(adding || editing) && (
         <AddMenuForm
-          onCancel={() => setAdding(false)}
+          key={editing?.menu_id ?? "new-menu"}
+          menu={editing ?? undefined}
+          onCancel={() => {
+            setAdding(false);
+            setEditing(null);
+          }}
           onAdded={(m) => {
             setAdding(false);
+            setEditing(null);
             setAdded(m);
+            setNotice("");
             setCat("semua");
+            res.reload();
+          }}
+          onUpdated={(m) => {
+            setAdding(false);
+            setEditing(null);
+            setNotice(`Menu “${m.menu_name}” berhasil diperbarui.`);
+            res.reload();
+          }}
+          onDeleted={(m) => {
+            setAdding(false);
+            setEditing(null);
+            setNotice(`Menu “${m.menu_name}” berhasil dihapus.`);
             res.reload();
           }}
         />
@@ -331,6 +280,14 @@ export default function MenuAdmin() {
         >
           <Icon name="checkCircle" size={18} className="mt-px shrink-0" />
           Menu “{added.menu_name}” berhasil ditambahkan dan sudah bisa dijual.
+        </p>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className="anim-rise mt-4 rounded-2xl bg-emerald-soft px-3.5 py-3 text-[13px] font-semibold text-emerald"
+        >
+          {notice}
         </p>
       )}
       <FilterBar noCart />
@@ -391,7 +348,7 @@ export default function MenuAdmin() {
             Katalog menu
           </h2>
           <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-espresso-muted">
-            Ubah harga atau modal lalu tekan Simpan. Transaksi lama tidak
+            Edit detail menu atau ubah ketersediaan. Transaksi lama tidak
             berubah.
           </p>
           <dl className="mt-4 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-2.5">
@@ -452,6 +409,12 @@ export default function MenuAdmin() {
                   m={m}
                   fresh={added?.menu_id === m.menu_id}
                   onSaved={res.reload}
+                  onEdit={(menu) => {
+                    setAdding(false);
+                    setNotice("");
+                    setEditing(menu);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
                 />
               ))}
             </ul>

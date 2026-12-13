@@ -26,7 +26,8 @@ export function getPool() {
     pool = new pg.Pool({
       connectionString: env.databaseUrl,
       ssl: env.databaseSsl ? { rejectUnauthorized: false } : false,
-      max: 10,
+      // Sisakan slot pool sesi untuk instance backend lain dan klien DB.
+      max: 5,
     });
     attachPoolErrorHandlers(pool);
   }

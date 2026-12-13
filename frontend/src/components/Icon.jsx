@@ -227,6 +227,7 @@ const PATHS = {
   login: (
     <path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 8l-4 4 4 4M6 12h10" />
   ),
+  arrowLeft: <path d="M19 12H5M11 18l-6-6 6-6" />,
   arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
   arrowDown: <path d="M7 7l10 10M17 8v9H8" />,
   help: (
