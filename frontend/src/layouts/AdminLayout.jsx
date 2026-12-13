@@ -241,12 +241,12 @@ export default function AdminLayout() {
     window.scrollTo(0, 0);
   }, [pathname]);
 
-  if (!user) return <Navigate to="/" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   if (user.role !== "admin") return <Navigate to="/staf" replace />;
 
   const out = () => {
     logout();
-    nav("/");
+    nav("/login", { replace: true });
   };
   const current =
     [...NAV, ...DEV_NAV].find((n) =>
