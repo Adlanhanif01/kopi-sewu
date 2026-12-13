@@ -22,8 +22,14 @@ let pending = null;
 
 async function compute() {
   const t = now();
-  const dayClosed = closingInfo(wibParts(t), env.staffClosingTime).is_closed;
-  return fetchPublicCarts(query, { dayClosed, nowMs: t.getTime() });
+  const w = wibParts(t);
+  const dayClosed = closingInfo(w, env.staffClosingTime).is_closed;
+  // `today`: shift hari sebelumnya yang lupa ditutup tidak ikut tampil sebagai buka.
+  return fetchPublicCarts(query, {
+    today: w.date,
+    dayClosed,
+    nowMs: t.getTime(),
+  });
 }
 
 /** Snapshot terbaru; hasil di-cache singkat agar banyak pengunjung tidak membebani DB. */

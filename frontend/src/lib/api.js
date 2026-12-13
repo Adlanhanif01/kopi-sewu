@@ -1,7 +1,7 @@
 import axios from "axios";
 
 // Frontend HANYA bicara ke Express. Dilarang memanggil layanan AI/Gemini langsung.
-const BASE = `${import.meta.env.VITE_API_URL ?? ""}/api/v1`;
+export const API_BASE = `${import.meta.env.VITE_API_URL ?? ""}/api/v1`;
 export const SESSION_KEY = "ks_session";
 
 export class ApiError extends Error {
@@ -22,7 +22,7 @@ export function getToken() {
 
 // Satu instance Axios untuk seluruh aplikasi (alamat dasar + header JSON).
 const http = axios.create({
-  baseURL: BASE,
+  baseURL: API_BASE,
   headers: { "Content-Type": "application/json" },
 });
 

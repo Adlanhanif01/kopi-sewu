@@ -389,3 +389,103 @@ h3,
     animation: hero-cup-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
 }
+
+/* ───────────── Ruang kerja admin: bilah navigasi bawah, asisten AI (aditif) ───────────── */
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ai-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* HP: panel naik dari bawah. Desktop: panel muncul dari pojok kanan bawah. */
+  .anim-chat {
+    animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @media (min-width: 64rem) {
+    .anim-chat {
+      animation: chat-pop 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      transform-origin: 100% 100%;
+    }
+  }
+  .ai-dot {
+    animation: ai-dot 1s ease-in-out infinite;
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::view-transition-group(shift) {
+  animation-duration: 0.35s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+::view-transition-group(*.card) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+  border-radius: 16px;
+}
+::view-transition-old(*.card),
+::view-transition-new(*.card) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* Foto di tombol akun berpindah dan membesar ke form Edit profil, lalu kembali saat ditutup */
+.ks-trigger-avatar,
+.ks-sheet-avatar {
+  view-transition-name: profile-avatar;
+}
+body:has([data-profile]) .ks-trigger-avatar {
+  view-transition-name: none;
+}
+.ks-sheet {
+  view-transition-name: profile-sheet;
+}
+::view-transition-group(profile-avatar) {
+  z-index: 2;
+  animation-duration: 0.4s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-new(profile-sheet):only-child {
+  animation: ks-sheet-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+::view-transition-old(profile-sheet):only-child {
+  animation: ks-sheet-in 0.25s ease-in reverse both;
+}
+@keyframes ks-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}

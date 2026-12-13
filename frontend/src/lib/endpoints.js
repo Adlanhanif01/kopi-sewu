@@ -21,6 +21,8 @@ export const EP = {
   fleet: "/admin/fleet",
   spreadsheet: "/admin/spreadsheet",
   cartAuth: (cartId) => `/admin/carts/${cartId}/authorization`,
+  carts: "/admin/carts",
+  cart: (cartId) => `/admin/carts/${cartId}`,
   recentTx: (limit = 8) => `/admin/transactions/recent?limit=${limit}`,
   transactions: "/admin/transactions",
   transactionsExport: "/admin/transactions/export",
@@ -44,7 +46,7 @@ export const EP = {
   // Peta publik customer (tanpa login)
   cartsActive: "/carts/active",
   cartsStream: "/carts/stream",
-  // Asisten AI (Express -> FastAPI Tim AE): belum ada -> jawaban contoh di lib/aiChat.js
+  // Asisten AI (Express -> FastAPI di Railway). Antarmuka: components/ai/AiChatWidget.jsx, kontrak: lib/aiChat.js
   aiChat: "/ai/chat",
 };
 
@@ -129,6 +131,22 @@ export const REGISTRY = [
     EP.cartAuth(":cart_id"),
     "Saklar izin gerobak",
     "carts.is_authorized",
+    null,
+  ),
+  live(
+    "cartCreate",
+    "POST",
+    EP.carts,
+    "Gerobak & Staf: tambah gerobak baru",
+    "carts",
+    null,
+  ),
+  live(
+    "cartItem",
+    "PATCH",
+    EP.cart(":cart_id"),
+    "Gerobak & Staf: ubah / hapus (DELETE) gerobak",
+    "carts",
     null,
   ),
   live(
@@ -281,7 +299,7 @@ export const REGISTRY = [
     method: "POST",
     path: EP.aiChat,
     owner: "AI (Tim AE)",
-    ui: "Ringkasan: Asisten AI",
+    ui: "Semua halaman admin: ikon chat Asisten AI",
     source: "Express -> FastAPI /chat",
     placeholder: false,
     test: "ai",

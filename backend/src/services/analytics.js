@@ -55,7 +55,7 @@ export async function getSummary(f) {
       params(f),
     ),
     query(
-      `SELECT to_char(s.shift_date,'YYYY-MM-DD') AS date, mode() WITHIN GROUP (ORDER BY s.weather) AS weather
+      `SELECT to_char(s.shift_date,'YYYY-MM-DD') AS date, CASE WHEN bool_or(s.weather = 'Hujan') THEN 'Hujan' ELSE mode() WITHIN GROUP (ORDER BY s.weather) END AS weather
          FROM shifts s WHERE ${SHIFT_WHERE} AND s.weather IS NOT NULL GROUP BY 1`,
       params(f),
     ),
