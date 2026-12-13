@@ -30,7 +30,7 @@ export function SectionTitle({ icon, title, hint }) {
 }
 
 /** Perubahan vs periode sebelumnya, versi terang untuk latar gelap. */
-function DeltaChip({ value, label = "vs periode lalu" }) {
+export function DeltaChip({ value, label = "vs periode lalu" }) {
   if (value == null)
     return (
       <span className="text-[11.5px] text-espresso-muted">
@@ -50,7 +50,7 @@ function DeltaChip({ value, label = "vs periode lalu" }) {
   );
 }
 
-function GlassStat({ icon, label, value, sub, className = "" }) {
+export function GlassStat({ icon, label, value, sub, className = "" }) {
   return (
     <div
       className={`min-w-0 rounded-2xl bg-white/[0.07] p-3 ring-1 ring-white/10 ${className}`}

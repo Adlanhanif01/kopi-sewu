@@ -265,10 +265,7 @@ export default function AdminLayout() {
       {/* Desktop: sidebar */}
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-dark px-4 py-5 text-cream lg:flex">
         <div className="flex items-center gap-2.5 px-2">
-          <BrandMark
-            size={38}
-            className="rounded-[11px] ring-1 ring-espresso-line"
-          />
+          <BrandMark size={38} />
           <div className="leading-tight">
             <p className="font-display text-xl">Kopi Sewu</p>
             <p className="text-xs font-semibold text-amber">Ruang admin</p>
@@ -322,10 +319,7 @@ export default function AdminLayout() {
       <header className="sticky top-0 z-30 bg-dark text-cream lg:hidden">
         <div className="pt-safe">
           <div className="flex h-14 items-center gap-3 pr-2 pl-4">
-            <BrandMark
-              size={32}
-              className="rounded-[9px] ring-1 ring-espresso-line"
-            />
+            <BrandMark size={32} />
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate font-display text-lg">{current}</p>
               <p className="text-[11px] text-cream/55">

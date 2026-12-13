@@ -14,13 +14,14 @@ export default function FilterBar({ noCart = false }) {
       role="search"
       aria-label="Filter periode"
     >
-      <div className="no-scrollbar min-w-0 max-w-full overflow-x-auto">
+      <div className="w-full min-w-0 sm:w-auto">
         <SegTabs
           value={f.preset}
           onChange={f.setPreset}
           label="Periode"
           options={PRESETS}
-          className="w-max"
+          stack
+          className="w-full sm:w-auto"
         />
       </div>
       <div className="flex w-full items-center gap-1.5 text-xs text-muted sm:w-auto">

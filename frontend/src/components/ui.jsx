@@ -80,9 +80,10 @@ export const SegTabs = ({
   options,
   label,
   className = "",
+  stack = false,
 }) => (
   <div
-    className={`flex rounded-xl bg-sand p-1 text-xs font-semibold ${className}`}
+    className={`${stack ? "grid grid-cols-2 gap-1 sm:flex sm:gap-0" : "flex"} rounded-xl bg-sand p-1 text-xs font-semibold ${className}`}
     role="group"
     aria-label={label}
   >
@@ -92,7 +93,7 @@ export const SegTabs = ({
         type="button"
         onClick={() => onChange(k)}
         aria-pressed={value === k}
-        className={`min-h-9 rounded-lg px-3 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-amber ${value === k ? "bg-white text-espresso shadow-card" : "text-muted"}`}
+        className={`min-h-9 min-w-0 flex-1 rounded-lg px-3 py-1.5 transition-colors sm:flex-none focus-visible:outline-2 focus-visible:outline-amber ${value === k ? "bg-white text-espresso shadow-card" : "text-muted"}`}
       >
         {text}
       </button>

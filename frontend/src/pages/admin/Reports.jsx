@@ -11,7 +11,6 @@ import {
   YAxis,
 } from "recharts";
 import Card from "../../components/Card.jsx";
-import Kpi from "../../components/Kpi.jsx";
 import Icon from "../../components/Icon.jsx";
 import FilterBar from "../../components/FilterBar.jsx";
 import {
@@ -19,15 +18,31 @@ import {
   AMBER_LIGHT,
   C_QRIS,
   C_TUNAI,
-  Delta,
   EmptyState,
   Legend,
   STATUS,
   StatusPill,
   axis,
   grid,
-  th,
 } from "../../components/admin/bits.jsx";
+import { Term } from "../../components/admin/Hint.jsx";
+import { DeltaChip, GlassStat } from "../../components/admin/SummaryBits.jsx";
+import {
+  Chip,
+  HeroChip,
+  HeroNumber,
+  Insights,
+  ListCard,
+  Metric,
+  MiniBar,
+  RankBadge,
+  ReportHero,
+  ReportTabs,
+  SoftEmpty,
+  StackBar,
+  signedRupiah,
+} from "../../components/admin/ReportBits.jsx";
+import { badgeStyle } from "../../components/admin/avatars.js";
 import {
   ChartTip,
   LoadState,
@@ -53,10 +68,10 @@ import {
 } from "../../lib/format.js";
 
 const TABS = [
-  ["penjualan", "Penjualan"],
-  ["lokasi", "Lokasi & jam ramai"],
-  ["rekonsiliasi", "Rekonsiliasi"],
-  ["stok", "Saran stok"],
+  ["penjualan", "Penjualan", "wallet"],
+  ["lokasi", "Lokasi & jam ramai", "pin"],
+  ["rekonsiliasi", "Rekonsiliasi", "checkCircle"],
+  ["stok", "Saran stok", "coffee"],
 ];
 const CART_COLS = [
   { label: "Gerobak", value: (c) => `${c.cart_name}` },
@@ -89,10 +104,10 @@ const SHIFT_COLS = [
     label: "Selisih cup",
     value: (s) => (s.cup_sisa == null ? "" : s.selisih_cup),
   },
-  { label: "Setoran tunai", value: (s) => s.setoran_tunai_fisik },
+  { label: "Setoran tunai", value: (s) => s.setoran_tunai_fisik ?? "" },
   { label: "Tunai sistem", value: (s) => s.expected_tunai_sistem },
-  { label: "Selisih tunai", value: (s) => s.selisih_tunai_idr },
-  { label: "Selisih QRIS", value: (s) => s.selisih_qris_idr },
+  { label: "Selisih tunai", value: (s) => s.selisih_tunai_idr ?? "" },
+  { label: "Selisih QRIS", value: (s) => s.selisih_qris_idr ?? "" },
   {
     label: "Status",
     value: (s) =>
@@ -100,12 +115,31 @@ const SHIFT_COLS = [
   },
 ];
 
+const shortLoc = (name = "") => name.replace(/\(.*\)/, "").trim();
+const cartBadge = (id) => badgeStyle(id === "CRT-00" ? "tetap" : "mangkal");
+const CartBadge = ({ id }) => (
+  <span
+    aria-hidden="true"
+    style={cartBadge(id)}
+    className="grid size-11 shrink-0 place-items-center rounded-2xl font-display text-sm text-white shadow-[inset_0_-6px_12px_rgba(0,0,0,0.18)]"
+  >
+    {id === "CRT-00" ? <Icon name="store" size={20} /> : cartLabel(id)}
+  </span>
+);
+/** Tanggal terakhir (YYYY-MM-DD) pada bulan "YYYY-MM". */
+const lastDayOf = (ym) => {
+  const [y, m] = ym.split("-").map(Number);
+  return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+};
+const accTone = (p) => (p >= 90 ? "ok" : p >= 70 ? "amber" : "bad");
+
 /* ───── Penjualan ───── */
-function Penjualan({ q }) {
+function Penjualan({ q, start, end }) {
   const sum = useApi(`${EP.summary}?${q}`);
   const menus = useApi(`${EP.topMenus}?${q}`);
   const loc = useApi(`${EP.dashLocations}?${q}`);
   const [tab, setTab] = useState("gerobak");
+  const [allDays, setAllDays] = useState(false);
   const err = sum.error || menus.error || loc.error;
   if (err) return <LoadState error={err} />;
   if (!sum.data || !menus.data || !loc.data) return <LoadState />;
@@ -124,11 +158,16 @@ function Penjualan({ q }) {
   const carts = loc.data.cart_comparison;
   const top5 = menus.data.menus.slice(0, 5);
   const days = Math.max(kpi.active_days, 1);
+  const lastMonth = monthly.at(-1);
+  // Bulan terakhir "berjalan" bila periode berakhir sebelum akhir bulan itu: tidak adil dibanding bulan penuh.
+  const partial = end < lastDayOf(lastMonth.month);
   const mom =
-    monthly.length > 1
-      ? delta(monthly.at(-1).revenue_idr, monthly.at(-2).revenue_idr)
+    monthly.length > 1 && !partial
+      ? delta(lastMonth.revenue_idr, monthly.at(-2).revenue_idr)
       : null;
   const dailyRows = daily.slice(-14).reverse();
+  const shownDays = allDays ? dailyRows : dailyRows.slice(0, 7);
+  const maxDay = Math.max(1, ...dailyRows.map((d) => d.revenue_idr));
   const tot = carts.reduce(
     (a, c) => ({
       shifts: a.shifts + c.total_shifts,
@@ -137,67 +176,112 @@ function Penjualan({ q }) {
     }),
     { shifts: 0, cups: 0, rev: 0 },
   );
+  const maxCart = Math.max(1, ...carts.map((c) => c.total_revenue_idr));
   const cats = menus.data.category_summary;
+  const bestCart = [...carts].sort(
+    (a, b) => b.total_revenue_idr - a.total_revenue_idr,
+  )[0];
+  const bestDay = [...daily].sort((a, b) => b.revenue_idr - a.revenue_idr)[0];
+  const revDelta = delta(kpi.total_revenue_idr, prev?.total_revenue_idr);
 
   return (
     <>
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          accent
-          icon="wallet"
-          label="Total pendapatan"
-          value={rupiah(kpi.total_revenue_idr)}
-          hint={
-            <Delta
-              value={delta(kpi.total_revenue_idr, prev?.total_revenue_idr)}
-            />
-          }
-        />
-        <Kpi
-          icon="coffee"
-          label="Total cup terjual"
-          value={`${num(kpi.total_cups_sold)} Cup`}
-          hint={`Rata-rata ${num(Math.round(kpi.total_cups_sold / days))} cup/hari`}
-          hintClass="text-muted"
-        />
-        <Kpi
-          icon="qr"
-          label="Metode pembayaran"
-          value={`${persen(kpi.qris_share_pct)}% QRIS`}
-          hint={`${persen(kpi.cash_share_pct)}% Tunai • ${num(kpi.unknown_payment_transactions)} tanpa metode`}
-          hintClass="text-muted"
-        >
-          <div
-            className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/10"
-            role="img"
-            aria-label={`QRIS ${persen(kpi.qris_share_pct)} persen`}
-          >
-            <div
-              className="bg-gradient-amber h-full"
-              style={{ width: `${kpi.qris_share_pct}%` }}
-            />
-          </div>
-        </Kpi>
-        <Kpi
-          icon="receipt"
-          label="Rata-rata transaksi"
-          value={rupiah(kpi.avg_order_value_idr)}
-          hint={`${num(kpi.total_transactions)} transaksi`}
-          hintClass="text-muted"
-        />
-      </div>
+      <ReportHero
+        className="mt-4"
+        icon="wallet"
+        label={
+          <Term hint="Total uang yang masuk dari penjualan pada periode terpilih, sebelum dikurangi modal bahan.">
+            Total pendapatan
+          </Term>
+        }
+        action={
+          <HeroChip>
+            {tgl(start, false)} – {tgl(end)}
+          </HeroChip>
+        }
+      >
+        <HeroNumber>{rupiah(kpi.total_revenue_idr)}</HeroNumber>
+        <div className="mt-2.5">
+          <DeltaChip
+            value={revDelta}
+            label={
+              prev
+                ? `vs ${tgl(prev.start_date, false)} – ${tgl(prev.end_date, false)}`
+                : ""
+            }
+          />
+        </div>
+        <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <GlassStat
+            icon="coffee"
+            label="Cup terjual"
+            value={`${num(kpi.total_cups_sold)} cup`}
+            sub={`± ${num(Math.round(kpi.total_cups_sold / days))} cup per hari`}
+          />
+          <GlassStat
+            icon="receipt"
+            label="Transaksi"
+            value={num(kpi.total_transactions)}
+            sub={`${rupiah(kpi.avg_order_value_idr)} per transaksi`}
+          />
+          <GlassStat
+            className="col-span-2 sm:col-span-1"
+            icon="qr"
+            label="Dibayar lewat QRIS"
+            value={`${persen(kpi.qris_share_pct)}%`}
+            sub={
+              <>
+                <StackBar
+                  track="bg-white/15"
+                  className="mb-1.5 mt-0.5 h-1.5"
+                  segments={[[kpi.qris_share_pct, "bg-amber", "QRIS"]]}
+                />
+                Tunai {persen(kpi.cash_share_pct)}%
+                {kpi.unknown_payment_transactions > 0 &&
+                  ` • ${num(kpi.unknown_payment_transactions)} tanpa metode`}
+              </>
+            }
+          />
+        </dl>
+      </ReportHero>
+
+      <Insights
+        items={[
+          top5[0] && [
+            "coffee",
+            "Menu terlaris",
+            top5[0].menu_name,
+            `${num(top5[0].qty_sold)} ${top5[0].unit_type} terjual`,
+          ],
+          bestCart && [
+            "truck",
+            "Gerobak teratas",
+            cartLabel(bestCart.cart_id),
+            rupiah(bestCart.total_revenue_idr),
+          ],
+          bestDay && [
+            "calendar",
+            "Hari terbaik",
+            tgl(bestDay.date, false),
+            rupiah(bestDay.revenue_idr),
+          ],
+        ]}
+      />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[3fr_2fr]">
         <Card
-          title="Tren pendapatan bulanan"
-          subtitle={`${bulan(monthly[0].month)} – ${bulan(monthly.at(-1).month)} ${monthly.at(-1).month.slice(0, 4)}`}
+          icon="trendingUp"
+          title="Pendapatan per bulan"
+          subtitle={`${bulan(monthly[0].month)} – ${bulan(lastMonth.month)} ${lastMonth.month.slice(0, 4)}`}
           action={
-            mom != null && (
+            mom != null ? (
               <Pill tone={mom >= 0 ? "ok" : "bad"}>
                 {mom >= 0 ? "+" : ""}
-                {persen(mom.toFixed(1))}% MoM
+                {persen(mom.toFixed(1))}% dari bulan lalu
               </Pill>
-            )
+            ) : partial && monthly.length > 1 ? (
+              <Pill tone="muted">Bulan terakhir belum penuh</Pill>
+            ) : null
           }
         >
           <div className="h-60">
@@ -223,7 +307,7 @@ function Penjualan({ q }) {
                     <ChartTip format={(v, l) => `${l} · ${rupiah(v)}`} />
                   }
                 />
-                <Bar dataKey="v" radius={[6, 6, 0, 0]} maxBarSize={56}>
+                <Bar dataKey="v" radius={[8, 8, 0, 0]} maxBarSize={56}>
                   {monthly.map((m, i) => (
                     <Cell
                       key={m.month}
@@ -234,37 +318,38 @@ function Penjualan({ q }) {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          {monthly.at(-1).days < 28 && (
+          {partial && (
             <p className="mt-1 text-[11px] text-muted">
-              Bulan terakhir baru {monthly.at(-1).days} hari data pada periode
-              ini.
+              Data {bulan(lastMonth.month)} baru sampai {tgl(end)}, jadi belum
+              sebanding dengan bulan penuh.
             </p>
           )}
         </Card>
+
         <Card
-          title="Top 5 menu terlaris"
-          subtitle="Urut jumlah terjual • persen = kontribusi omzet"
+          icon="coffee"
+          title="5 menu terlaris"
+          subtitle="Urut jumlah terjual, persen = sumbangan omzet"
         >
-          <ol className="space-y-4">
+          <ol className="space-y-3.5">
             {top5.map((m, i) => (
-              <li key={m.menu_id}>
-                <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span className="min-w-0 truncate font-semibold text-espresso">
-                    {i + 1}. {m.menu_name}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted">
-                    {num(m.qty_sold)} {m.unit_type} ·{" "}
-                    <b className="text-espresso">
-                      {persen(m.revenue_share_pct)}%
-                    </b>
-                  </span>
-                </div>
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-soft">
-                  <div
-                    className="bg-gradient-amber h-full rounded-full"
-                    style={{
-                      width: `${(m.qty_sold / (top5[0].qty_sold || 1)) * 100}%`,
-                    }}
+              <li key={m.menu_id} className="flex items-start gap-3">
+                <RankBadge n={i + 1} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate font-semibold text-espresso">
+                      {m.menu_name}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted">
+                      {num(m.qty_sold)} {m.unit_type} ·{" "}
+                      <b className="text-espresso">
+                        {persen(m.revenue_share_pct)}%
+                      </b>
+                    </span>
+                  </div>
+                  <MiniBar
+                    className="mt-1.5"
+                    pct={(m.qty_sold / (top5[0].qty_sold || 1)) * 100}
                   />
                 </div>
               </li>
@@ -274,20 +359,27 @@ function Penjualan({ q }) {
       </div>
 
       <Card
-        title="Kontribusi kategori"
-        subtitle="Omzet, laba, dan porsi per kategori"
+        icon="grid"
+        title="Kategori mana yang paling menghasilkan?"
+        subtitle="Porsi omzet tiap kategori, beserta laba kotor perkiraan"
         className="mt-4"
       >
         <div className="grid gap-3 sm:grid-cols-3">
           {cats.map((c) => (
             <div key={c.category} className="rounded-2xl bg-cream p-4">
-              <p className="text-xs font-semibold text-muted">{c.category}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-muted">{c.category}</p>
+                <span className="text-xs font-bold tabular-nums text-amber-deep">
+                  {persen(c.revenue_share_pct)}%
+                </span>
+              </div>
               <p className="mt-1 font-display text-xl text-espresso">
                 {rupiah(c.total_revenue_idr)}
               </p>
-              <p className="text-[11px] text-muted">
-                {persen(c.revenue_share_pct)}% omzet · {num(c.qty_sold)} terjual
-                · laba {ringkas(c.estimated_profit_idr)}
+              <MiniBar className="mt-2 bg-white" pct={c.revenue_share_pct} />
+              <p className="mt-2 text-[11px] text-muted">
+                {num(c.qty_sold)} terjual • laba{" "}
+                {ringkas(c.estimated_profit_idr)}
               </p>
             </div>
           ))}
@@ -295,11 +387,12 @@ function Penjualan({ q }) {
       </Card>
 
       <Card
-        title="Tabel rekapitulasi"
+        icon="list"
+        title="Rekap penjualan"
         subtitle={
           tab === "gerobak"
             ? "Per unit gerobak pada periode terpilih"
-            : "14 hari terakhir pada periode"
+            : "Per hari, 14 hari terakhir pada periode"
         }
         className="mt-4"
         action={
@@ -326,104 +419,109 @@ function Penjualan({ q }) {
           </div>
         }
       >
-        <div className="overflow-x-auto">
-          {tab === "gerobak" ? (
-            <table className="w-full min-w-[640px] text-sm">
-              <thead>
-                <tr className="bg-cream text-muted">
-                  <th className={`${th} text-left`}>GEROBAK</th>
-                  {[
-                    "SHIFT",
-                    "CUP TERJUAL",
-                    "OMZET",
-                    "OMZET / JAM",
-                    "AKURASI REKONSILIASI",
-                  ].map((h) => (
-                    <th key={h} className={`${th} text-right`}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {carts.map((c) => (
-                  <tr key={c.cart_id} className="border-t border-line">
-                    <td className="px-3 py-3 font-semibold">
-                      {cartLabel(c.cart_id)}{" "}
-                      <span className="font-normal text-muted">
-                        · {c.staff_alias}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                      {num(c.total_shifts)}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                      {num(c.total_cups_sold)}
-                    </td>
-                    <td className="px-3 py-3 text-right font-bold tabular-nums">
-                      {rupiah(c.total_revenue_idr)}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-muted">
-                      {rupiah(c.avg_revenue_per_hour_idr)}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                      {persen(c.reconciliation_accuracy_pct)}%
-                    </td>
-                  </tr>
-                ))}
-                <tr className="border-t-2 border-black/10 font-bold">
-                  <td className="px-3 py-3">Total</td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {num(tot.shifts)}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {num(tot.cups)}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {rupiah(tot.rev)}
-                  </td>
-                  <td className="px-3 py-3 text-right text-muted">—</td>
-                  <td className="px-3 py-3 text-right text-muted">—</td>
-                </tr>
-              </tbody>
-            </table>
-          ) : (
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="bg-cream text-muted">
-                  <th className={`${th} text-left`}>TANGGAL</th>
-                  {["TRANSAKSI", "CUP", "BOTOL", "OMZET"].map((h) => (
-                    <th key={h} className={`${th} text-right`}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {dailyRows.map((d) => (
-                  <tr key={d.date} className="border-t border-line">
-                    <td className="px-3 py-3">
-                      {tgl(d.date)}{" "}
-                      <span className="text-xs text-muted">{d.weather}</span>
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                      {num(d.transactions)}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                      {num(d.cups_sold)}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                      {num(d.bottles_sold)}
-                    </td>
-                    <td className="px-3 py-3 text-right font-bold tabular-nums">
+        {tab === "gerobak" ? (
+          <>
+            <ul className="space-y-2.5">
+              {carts.map((c) => (
+                <ListCard key={c.cart_id}>
+                  <div className="flex items-start gap-3">
+                    <CartBadge id={c.cart_id} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-[1.05rem] leading-tight text-espresso">
+                            {c.cart_name}
+                          </p>
+                          {c.staff_alias && (
+                            <p className="mt-0.5 truncate text-xs text-muted">
+                              {c.staff_alias}
+                            </p>
+                          )}
+                        </div>
+                        <p className="shrink-0 text-right font-display text-lg leading-tight tabular-nums text-espresso">
+                          {rupiah(c.total_revenue_idr)}
+                        </p>
+                      </div>
+                      <MiniBar
+                        className="mt-2"
+                        pct={(c.total_revenue_idr / maxCart) * 100}
+                      />
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        <Chip icon="coffee">{num(c.total_cups_sold)} cup</Chip>
+                        <Chip icon="clock">
+                          {rupiah(c.avg_revenue_per_hour_idr)} / jam
+                        </Chip>
+                        <Chip icon="calendar">{num(c.total_shifts)} shift</Chip>
+                        <Chip
+                          icon="checkCircle"
+                          tone={accTone(c.reconciliation_accuracy_pct)}
+                        >
+                          {persen(c.reconciliation_accuracy_pct)}% cocok
+                        </Chip>
+                      </div>
+                    </div>
+                  </div>
+                </ListCard>
+              ))}
+            </ul>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-2xl bg-cream px-4 py-3 text-sm">
+              <b className="text-espresso">Total semua gerobak</b>
+              <span className="tabular-nums text-muted">
+                {num(tot.shifts)} shift • {num(tot.cups)} cup •{" "}
+                <b className="text-espresso">{rupiah(tot.rev)}</b>
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            <ul className="space-y-2">
+              {shownDays.map((d) => (
+                <li
+                  key={d.date}
+                  className="rounded-2xl border border-line bg-white px-3.5 py-3"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-sm font-semibold text-espresso">
+                      {tgl(d.date)}
+                      {d.weather && (
+                        <span className="ml-1.5 text-xs font-normal text-muted">
+                          {d.weather}
+                        </span>
+                      )}
+                    </p>
+                    <p className="font-bold tabular-nums text-espresso">
                       {rupiah(d.revenue_idr)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+                    </p>
+                  </div>
+                  <MiniBar
+                    className="mt-1.5"
+                    pct={(d.revenue_idr / maxDay) * 100}
+                  />
+                  <p className="mt-1.5 text-[11.5px] text-muted">
+                    {num(d.transactions)} transaksi • {num(d.cups_sold)} cup
+                    {d.bottles_sold > 0 && ` • ${num(d.bottles_sold)} botol`}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            {dailyRows.length > 7 && (
+              <button
+                type="button"
+                onClick={() => setAllDays((v) => !v)}
+                className={`${btnGhost} mt-3 w-full justify-center`}
+              >
+                {allDays
+                  ? "Tampilkan 7 hari saja"
+                  : `Lihat ${dailyRows.length} hari`}
+                <Icon
+                  name="chevronDown"
+                  size={14}
+                  className={allDays ? "rotate-180" : ""}
+                />
+              </button>
+            )}
+          </>
+        )}
       </Card>
     </>
   );
@@ -439,7 +537,7 @@ function heat(v, mx) {
     color: t > 0.6 ? "#fff" : "#3e2723",
   };
 }
-function Lokasi({ q }) {
+function Lokasi({ q, start, end }) {
   const loc = useApi(`${EP.dashLocations}?${q}`);
   const peak = useApi(`${EP.peakHours}?${q}`);
   const [dt, setDt] = useState("weekday");
@@ -476,73 +574,105 @@ function Lokasi({ q }) {
   const top = peak.data.top_peak_hours_by_location.filter(
     (t) => t.day_type === dt,
   );
+  const best = L[0];
+  const maxRev = Math.max(1, ...L.map((l) => l.total_revenue_idr));
   return (
     <>
-      <Card
+      <ReportHero
         className="mt-4"
-        title="Ranking lokasi"
-        subtitle="Diurutkan omzet • omzet per jam operasional (weekday vs weekend)"
+        icon="pin"
+        label="Lokasi dengan omzet tertinggi"
+        action={
+          <HeroChip>
+            {tgl(start, false)} – {tgl(end)}
+          </HeroChip>
+        }
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead>
-              <tr className="bg-cream text-muted">
-                <th className={`${th} text-left`}>LOKASI</th>
-                {[
-                  "SHIFT",
-                  "JAM",
-                  "OMZET",
-                  "PORSI",
-                  "OMZET/JAM",
-                  "WEEKDAY/JAM",
-                  "WEEKEND/JAM",
-                ].map((h) => (
-                  <th key={h} className={`${th} text-right`}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {L.map((l, i) => (
-                <tr key={l.location_id} className="border-t border-line">
-                  <td className="px-3 py-3">
-                    <p className="font-semibold text-espresso">
-                      {i + 1}. {l.location_name}
-                    </p>
-                    <p className="text-[11px] text-muted">{l.area}</p>
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {num(l.total_shifts)}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {num(Math.round(l.total_active_hours))}
-                  </td>
-                  <td className="px-3 py-3 text-right font-bold tabular-nums">
-                    {rupiah(l.total_revenue_idr)}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {persen(l.rev_share_pct)}%
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums">
-                    {rupiah(l.revenue_per_hour_idr)}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-muted">
-                    {rupiah(l.weekday_rev_per_hour_idr)}
-                  </td>
-                  <td className="px-3 py-3 text-right tabular-nums text-muted">
-                    {rupiah(l.weekend_rev_per_hour_idr)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+        <p className="mt-3 break-words font-display text-[clamp(1.5rem,6vw,2.1rem)] leading-tight text-cream">
+          {shortLoc(best.location_name)}
+        </p>
+        <p className="mt-1 text-[13px] text-espresso-muted">{best.area}</p>
+        <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <GlassStat
+            className="col-span-2 sm:col-span-1"
+            icon="wallet"
+            label="Omzet"
+            value={rupiah(best.total_revenue_idr)}
+            sub={`${persen(best.rev_share_pct)}% dari seluruh omzet`}
+          />
+          <GlassStat
+            icon="clock"
+            label={
+              <Term hint="Omzet dibagi jumlah jam gerobak benar-benar berjualan di lokasi ini. Cara adil membandingkan lokasi yang jam bukanya berbeda.">
+                Omzet per jam
+              </Term>
+            }
+            value={rupiah(best.revenue_per_hour_idr)}
+            sub={`${num(Math.round(best.total_active_hours))} jam berjualan`}
+          />
+          <GlassStat
+            icon="calendar"
+            label="Jumlah shift"
+            value={num(best.total_shifts)}
+            sub={`${L.length} lokasi dibandingkan`}
+          />
+        </dl>
+      </ReportHero>
+
       <Card
         className="mt-4"
-        title="Peta panas jam ramai"
-        subtitle="Rata-rata cup terjual per jam operasional • makin pekat makin ramai"
+        icon="trendingUp"
+        title="Peringkat lokasi"
+        subtitle="Diurutkan dari omzet terbesar"
+      >
+        <ul className="space-y-2.5">
+          {L.map((l, i) => (
+            <ListCard key={l.location_id}>
+              <div className="flex items-start gap-3">
+                <RankBadge n={i + 1} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-[1.05rem] leading-tight text-espresso">
+                        {shortLoc(l.location_name)}
+                      </p>
+                      <p className="truncate text-xs text-muted">{l.area}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-display text-lg leading-tight tabular-nums text-espresso">
+                        {rupiah(l.total_revenue_idr)}
+                      </p>
+                      <p className="text-[11px] font-semibold text-amber-deep">
+                        {persen(l.rev_share_pct)}% omzet
+                      </p>
+                    </div>
+                  </div>
+                  <MiniBar
+                    className="mt-2"
+                    pct={(l.total_revenue_idr / maxRev) * 100}
+                  />
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <Chip icon="clock" tone="amber">
+                      {rupiah(l.revenue_per_hour_idr)} / jam
+                    </Chip>
+                    <Chip>Hari kerja {rupiah(l.weekday_rev_per_hour_idr)}</Chip>
+                    <Chip>
+                      Akhir pekan {rupiah(l.weekend_rev_per_hour_idr)}
+                    </Chip>
+                    <Chip icon="calendar">{num(l.total_shifts)} shift</Chip>
+                  </div>
+                </div>
+              </div>
+            </ListCard>
+          ))}
+        </ul>
+      </Card>
+
+      <Card
+        className="mt-4"
+        icon="clock"
+        title="Jam paling ramai"
+        subtitle="Rata-rata cup terjual per jam berjualan. Makin pekat, makin ramai."
         action={
           <SegTabs
             value={dt}
@@ -555,11 +685,35 @@ function Lokasi({ q }) {
           />
         }
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-separate border-spacing-0.5 text-[11px]">
+        {top.length > 0 && (
+          <ul className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {top.map((t) => (
+              <li
+                key={t.location_id}
+                className="rounded-2xl bg-cream px-3.5 py-2.5"
+              >
+                <p className="truncate text-xs font-semibold text-muted">
+                  {shortLoc(t.location_name)}
+                </p>
+                <p className="mt-1 flex flex-wrap gap-1.5">
+                  {t.peak_hours.map((p) => (
+                    <Chip key={p.hour} tone="amber">
+                      {p.label} · {p.avg_cups_per_hour} cup
+                    </Chip>
+                  ))}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mb-2 text-[11.5px] text-muted sm:hidden">
+          Geser tabel ke samping untuk melihat semua jam.
+        </p>
+        <div className="no-scrollbar -mx-1 overflow-x-auto overscroll-x-contain px-1 pb-1">
+          <table className="w-full min-w-[560px] border-separate border-spacing-0.5 text-[11px]">
             <thead>
               <tr>
-                <th className="w-44 text-left font-semibold text-muted">
+                <th className="sticky left-0 z-10 w-28 bg-white text-left font-semibold text-muted sm:w-40">
                   Lokasi
                 </th>
                 {grid2.hours.map((h) => (
@@ -572,8 +726,8 @@ function Lokasi({ q }) {
             <tbody>
               {grid2.locs.map(([id, name]) => (
                 <tr key={id}>
-                  <td className="truncate pr-2 text-xs font-semibold text-espresso">
-                    {name.replace(/\(.*\)/, "").trim()}
+                  <td className="sticky left-0 z-10 max-w-28 truncate bg-white pr-2 text-xs font-semibold text-espresso sm:max-w-40">
+                    {shortLoc(name)}
                   </td>
                   {grid2.hours.map((h) => {
                     const v = grid2.map[`${id}|${h}`];
@@ -581,7 +735,7 @@ function Lokasi({ q }) {
                       <td
                         key={h}
                         title={`${name} · ${String(h).padStart(2, "0")}:00 · ${v ?? "–"} cup/jam`}
-                        className="h-8 rounded text-center font-semibold tabular-nums"
+                        className="h-8 rounded-md text-center font-semibold tabular-nums"
                         style={heat(v, grid2.mx)}
                       >
                         {v ? v.toFixed(0) : ""}
@@ -593,28 +747,38 @@ function Lokasi({ q }) {
             </tbody>
           </table>
         </div>
-        <ul className="mt-3 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
-          {top.map((t) => (
-            <li key={t.location_id} className="rounded-xl bg-cream px-3 py-2">
-              <b className="text-espresso">
-                {t.location_name.replace(/\(.*\)/, "").trim()}
-              </b>
-              <br />
-              <span className="text-muted">
-                Puncak:{" "}
-                {t.peak_hours
-                  .map((p) => `${p.label} (${p.avg_cups_per_hour})`)
-                  .join(", ")}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-3 flex items-center gap-2 text-[11px] font-semibold text-muted">
+          Sepi
+          <span
+            aria-hidden="true"
+            className="h-2 w-28 rounded-full"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(230,126,34,.15), rgba(230,126,34,1))",
+            }}
+          />
+          Ramai
+        </div>
       </Card>
     </>
   );
 }
 
 /* ───── Rekonsiliasi ───── */
+const STATUS_BAR = {
+  cocok: "bg-emerald",
+  perlu_cek: "bg-amber",
+  selisih_tinggi: "bg-red",
+  data_tidak_lengkap: "bg-muted/50",
+  berjalan: "bg-espresso",
+};
+const STATUS_STRIPE = {
+  cocok: "bg-emerald",
+  perlu_cek: "bg-amber",
+  selisih_tinggi: "bg-red",
+  data_tidak_lengkap: "bg-muted/40",
+  berjalan: "bg-espresso",
+};
 function Rekonsiliasi({ f }) {
   const [status, setStatus] = useState("");
   const [sort, setSort] = useState("date_desc");
@@ -627,6 +791,12 @@ function Rekonsiliasi({ f }) {
   if (res.error) return <LoadState error={res.error} />;
   if (!d) return <LoadState />;
   const s = d.summary;
+  if (!s.total_shifts)
+    return (
+      <div className="mt-4">
+        <EmptyState />
+      </div>
+    );
   const pick = (k) => {
     setStatus(status === k ? "" : k);
     setPage(1);
@@ -634,16 +804,28 @@ function Rekonsiliasi({ f }) {
   const exportAll = async () => {
     setBusyExport(true);
     try {
-      const all = await (
-        await import("../../lib/api.js")
-      ).api(
-        `${EP.reconciliation}?${f.qs({ status, sort, page: 1, limit: 200 })}`,
-      );
-      downloadCsv("rekonsiliasi-shift.csv", SHIFT_COLS, all.shift_details);
+      const { api } = await import("../../lib/api.js");
+      // Ambil semua halaman (maks. 200 baris per permintaan), bukan hanya 200 baris pertama.
+      const rows = [];
+      let p = 1;
+      let pages = 1;
+      do {
+        const part = await api(
+          `${EP.reconciliation}?${f.qs({ status, sort, page: p, limit: 200 })}`,
+        );
+        rows.push(...part.shift_details);
+        pages = part.pagination.pages;
+        p += 1;
+      } while (p <= pages && p <= 50);
+      downloadCsv("rekonsiliasi-shift.csv", SHIFT_COLS, rows);
     } finally {
       setBusyExport(false);
     }
   };
+  const closed = s.total_shifts - s.running_shifts;
+  const rate = closed ? (s.matched_shifts / closed) * 100 : null;
+  const attn = s.perlu_cek_shifts + s.high_discrepancy_shifts;
+  const share = (v) => (closed ? (v / closed) * 100 : 0);
   const cards = [
     ["cocok", s.matched_shifts],
     ["perlu_cek", s.perlu_cek_shifts],
@@ -653,18 +835,76 @@ function Rekonsiliasi({ f }) {
   const adopt = d.payment_adoption_by_location;
   return (
     <>
+      <ReportHero
+        className="mt-4"
+        icon="checkCircle"
+        label={
+          <Term hint="Shift adalah satu sesi jualan sebuah gerobak dalam sehari. Rekonsiliasi membandingkan jumlah cup dan uang setoran staf dengan catatan penjualan di sistem.">
+            Kecocokan catatan shift
+          </Term>
+        }
+        action={<HeroChip>{num(s.total_shifts)} shift</HeroChip>}
+      >
+        <HeroNumber>
+          {rate == null ? "—" : `${persen(rate.toFixed(0))}%`}
+        </HeroNumber>
+        <p className="mt-2 text-[13px] text-espresso-muted">
+          {rate == null
+            ? "Belum ada shift yang selesai pada periode ini."
+            : attn > 0
+              ? `${num(attn)} shift perlu dicek, sisanya sudah cocok.`
+              : "Semua shift yang selesai sudah cocok."}
+        </p>
+        <StackBar
+          className="mt-3"
+          track="bg-white/15"
+          segments={cards.map(([k, v]) => [
+            share(v),
+            STATUS_BAR[k],
+            `${STATUS[k][0]}: ${v}`,
+          ])}
+        />
+        <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <GlassStat
+            icon="coffee"
+            label="Selisih cup"
+            value={`${num(s.total_cup_diff)} cup`}
+            sub={`${num(s.shifts_with_cup_diff)} shift berselisih`}
+          />
+          <GlassStat
+            icon="banknote"
+            label="Selisih uang tunai"
+            value={rupiah(s.total_abs_cash_diff_idr)}
+            sub={`Bersih ${signedRupiah(s.net_cash_diff_idr, rupiah)}`}
+          />
+          <GlassStat
+            className="col-span-2 sm:col-span-1"
+            icon="alert"
+            label="Data belum lengkap"
+            value={`${num(s.incomplete_shifts)} shift`}
+            sub={
+              s.running_shifts > 0
+                ? `${num(s.running_shifts)} shift masih berjalan`
+                : "Stok akhir belum terisi"
+            }
+          />
+        </dl>
+      </ReportHero>
+
       <Card
         className="mt-4"
-        title="Status rekonsiliasi shift"
-        subtitle={`${num(s.total_shifts)} shift • selisih ${num(s.total_cup_diff)} cup • selisih kas bersih ${rupiah(s.net_cash_diff_idr)} (mutlak ${rupiah(s.total_abs_cash_diff_idr)}) • klik kartu untuk memfilter`}
+        icon="list"
+        title="Pilih status untuk memfilter"
+        subtitle="Ketuk kartu untuk menampilkan shift berstatus itu saja"
       >
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map(([k, v]) => (
             <button
               key={k}
+              type="button"
               onClick={() => pick(k)}
               aria-pressed={status === k}
-              className={`rounded-2xl p-4 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-amber ${status === k ? "bg-amber-soft ring-2 ring-amber" : "bg-cream hover:shadow-card"}`}
+              className={`rounded-2xl p-3.5 text-left transition focus-visible:outline-2 focus-visible:outline-amber ${status === k ? "bg-amber-soft ring-2 ring-amber" : "bg-cream hover:shadow-card"}`}
             >
               <StatusPill s={k} />
               <p className="mt-3 font-display text-2xl text-espresso">
@@ -672,70 +912,87 @@ function Rekonsiliasi({ f }) {
               </p>
               <p className="text-xs text-muted">
                 shift
-                {s.total_shifts
-                  ? ` · ${persen(((v / s.total_shifts) * 100).toFixed(1))}%`
-                  : ""}
+                {closed ? ` · ${persen(share(v).toFixed(0))}%` : ""}
               </p>
             </button>
           ))}
         </div>
-        {s.running_shifts > 0 && (
-          <p className="mt-3 text-xs text-muted">
-            {s.running_shifts} shift sedang berjalan (belum ditutup) tidak
-            dihitung sebagai selisih.
-          </p>
-        )}
       </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card
+          icon="truck"
           title="Status per gerobak"
-          subtitle="Jumlah shift menurut hasil rekonsiliasi"
+          subtitle="Hijau cocok, kuning perlu cek, merah selisih tinggi"
         >
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[420px] text-sm">
-              <thead>
-                <tr className="bg-cream text-muted">
-                  <th className={`${th} text-left`}>GEROBAK</th>
-                  {["COCOK", "CEK", "TINGGI", "KOSONG", "CUP"].map((h) => (
-                    <th key={h} className={`${th} text-right`}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {d.by_cart.map((c) => (
-                  <tr key={c.cart_id} className="border-t border-line">
-                    <td className="px-3 py-2.5 font-semibold">
-                      {cartLabel(c.cart_id)}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">
-                      {c.cocok}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">
-                      {c.perlu_cek}
-                    </td>
-                    <td
-                      className={`px-3 py-2.5 text-right font-bold tabular-nums ${c.selisih_tinggi ? "text-red" : ""}`}
-                    >
-                      {c.selisih_tinggi}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-muted">
-                      {c.data_tidak_lengkap}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">
-                      {c.total_cup_diff}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="space-y-2.5">
+            {d.by_cart.map((c) => (
+              <ListCard key={c.cart_id}>
+                <div className="flex items-center gap-3">
+                  <CartBadge id={c.cart_id} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="truncate font-semibold text-espresso">
+                        {c.cart_name}
+                      </p>
+                      <p className="shrink-0 text-xs tabular-nums text-muted">
+                        {num(c.cocok)} dari {num(c.total_shifts)} cocok
+                      </p>
+                    </div>
+                    <StackBar
+                      className="mt-2"
+                      segments={[
+                        [
+                          c.total_shifts ? (c.cocok / c.total_shifts) * 100 : 0,
+                          "bg-emerald",
+                          `Cocok: ${c.cocok}`,
+                        ],
+                        [
+                          c.total_shifts
+                            ? (c.perlu_cek / c.total_shifts) * 100
+                            : 0,
+                          "bg-amber",
+                          `Perlu cek: ${c.perlu_cek}`,
+                        ],
+                        [
+                          c.total_shifts
+                            ? (c.selisih_tinggi / c.total_shifts) * 100
+                            : 0,
+                          "bg-red",
+                          `Selisih tinggi: ${c.selisih_tinggi}`,
+                        ],
+                        [
+                          c.total_shifts
+                            ? (c.data_tidak_lengkap / c.total_shifts) * 100
+                            : 0,
+                          "bg-muted/50",
+                          `Data tidak lengkap: ${c.data_tidak_lengkap}`,
+                        ],
+                      ]}
+                    />
+                    {(c.selisih_tinggi > 0 || c.total_cup_diff > 0) && (
+                      <p className="mt-1.5 text-[11.5px] text-muted">
+                        {c.selisih_tinggi > 0 && (
+                          <b className="text-red">
+                            {c.selisih_tinggi} selisih tinggi
+                          </b>
+                        )}
+                        {c.selisih_tinggi > 0 && c.total_cup_diff > 0 && " • "}
+                        {c.total_cup_diff > 0 &&
+                          `${num(c.total_cup_diff)} cup selisih`}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </ListCard>
+            ))}
+          </ul>
         </Card>
+
         <Card
-          title="Adopsi QRIS per lokasi"
-          subtitle="Porsi transaksi QRIS vs tunai"
+          icon="qr"
+          title="Pembayaran QRIS per lokasi"
+          subtitle="Porsi transaksi QRIS dibanding tunai"
         >
           <Legend
             items={[
@@ -746,14 +1003,14 @@ function Rekonsiliasi({ f }) {
           {adopt.length === 0 ? (
             <EmptyState />
           ) : (
-            <ul className="space-y-2.5">
+            <ul className="space-y-3">
               {adopt.map((a) => (
                 <li key={a.location_id}>
-                  <div className="flex justify-between text-xs">
+                  <div className="flex justify-between gap-2 text-xs">
                     <span className="truncate font-semibold text-espresso">
-                      {a.location_name.replace(/\(.*\)/, "").trim()}
+                      {shortLoc(a.location_name)}
                     </span>
-                    <span className="tabular-nums text-muted">
+                    <span className="shrink-0 tabular-nums text-muted">
                       {persen(a.qris_pct)}% / {persen(a.tunai_pct)}%
                     </span>
                   </div>
@@ -778,8 +1035,9 @@ function Rekonsiliasi({ f }) {
 
       <Card
         className="mt-4"
-        title="Detail shift"
-        subtitle={`${num(d.pagination.total)} shift${status ? ` berstatus ${STATUS[status][0].toLowerCase()}` : ""} • sisa cup dihitung otomatis dari transaksi, cek stok fisik saat gerobak kembali`}
+        icon="receipt"
+        title="Daftar shift"
+        subtitle={`${num(d.pagination.total)} shift${status ? ` berstatus ${STATUS[status][0].toLowerCase()}` : ""}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -797,7 +1055,7 @@ function Rekonsiliasi({ f }) {
               <option value="cash_diff">Selisih kas terbesar</option>
             </select>
             {status && (
-              <button className={btnGhost} onClick={() => setStatus("")}>
+              <button className={btnGhost} onClick={() => pick(status)}>
                 Hapus filter
               </button>
             )}
@@ -807,92 +1065,109 @@ function Rekonsiliasi({ f }) {
               disabled={busyExport || !d.pagination.total}
             >
               <Icon name="download" size={14} />{" "}
-              {busyExport ? "…" : "Ekspor CSV"}
+              {busyExport ? "Menyiapkan…" : "Ekspor CSV"}
             </button>
           </div>
         }
       >
         {!d.shift_details.length ? (
-          <EmptyState />
+          <SoftEmpty icon="checkCircle" title="Tidak ada shift di sini">
+            Coba ganti status atau periode.
+          </SoftEmpty>
         ) : (
-          <div className={`overflow-x-auto ${res.loading ? "opacity-60" : ""}`}>
-            <table className="w-full min-w-[860px] text-sm">
-              <thead>
-                <tr className="bg-cream text-muted">
-                  <th className={`${th} text-left`}>SHIFT</th>
-                  <th className={`${th} text-left`}>GEROBAK / LOKASI</th>
-                  {[
-                    "CUP TERPAKAI",
-                    "CUP SISTEM",
-                    "SELISIH CUP",
-                    "SETORAN TUNAI",
-                    "SELISIH TUNAI",
-                  ].map((h) => (
-                    <th key={h} className={`${th} text-right`}>
-                      {h}
-                    </th>
-                  ))}
-                  <th className={`${th} text-left`}>STATUS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.shift_details.map((r) => (
-                  <tr key={r.shift_id} className="border-t border-line">
-                    <td className="px-3 py-2.5">
-                      <p className="font-semibold tabular-nums">
+          <ul
+            className={`space-y-2.5 transition-opacity ${res.loading ? "opacity-60" : ""}`}
+          >
+            {d.shift_details.map((r) => {
+              const noDeposit =
+                r.setoran_tunai_fisik == null &&
+                r.reconciliation_status !== "berjalan";
+              const cashBad =
+                r.selisih_tunai_idr != null &&
+                Math.abs(r.selisih_tunai_idr) > 5000;
+              const cupBad = r.cup_sisa != null && r.selisih_cup !== 0;
+              return (
+                <ListCard
+                  key={r.shift_id}
+                  className="relative overflow-hidden pl-5 sm:pl-6"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute inset-y-0 left-0 w-1.5 ${STATUS_STRIPE[r.reconciliation_status] ?? "bg-muted/40"}`}
+                  />
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-espresso">
                         {tgl(r.shift_date)}
+                        <span className="ml-1.5 text-xs font-normal text-muted">
+                          {r.start_hm}–{r.end_hm ?? "…"}
+                          {r.weather && ` · ${r.weather}`}
+                        </span>
                       </p>
-                      <p className="text-[11px] text-muted">
-                        {r.start_hm}–{r.end_hm ?? "…"} · {r.weather}
+                      <p className="mt-0.5 truncate text-xs text-muted">
+                        <b className="text-espresso">{cartLabel(r.cart_id)}</b>{" "}
+                        · {r.location_name}
                       </p>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <p className="font-semibold">{cartLabel(r.cart_id)}</p>
-                      <p className="max-w-52 truncate text-[11px] text-muted">
-                        {r.location_name}
-                      </p>
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">
-                      {r.cup_sisa == null ? "—" : r.cup_terpakai_fisik}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">
-                      {r.cup_tercatat_sistem}
-                    </td>
-                    <td
-                      className={`px-3 py-2.5 text-right font-bold tabular-nums ${r.cup_sisa != null && r.selisih_cup !== 0 ? "text-red" : "text-muted"}`}
-                    >
-                      {r.cup_sisa == null
-                        ? "—"
-                        : `${r.selisih_cup > 0 ? "+" : ""}${r.selisih_cup}`}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">
-                      {r.setoran_tunai_fisik == null
-                        ? "—"
-                        : rupiah(r.setoran_tunai_fisik)}
-                    </td>
-                    <td
-                      className={`px-3 py-2.5 text-right tabular-nums ${Math.abs(r.selisih_tunai_idr) > 5000 ? "font-bold text-red" : "text-muted"}`}
-                    >
-                      {r.selisih_tunai_idr > 0 ? "+" : ""}
-                      {rupiah(r.selisih_tunai_idr)}
-                    </td>
-                    <td className="px-3 py-2.5">
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {noDeposit && (
+                        <Pill tone="warn">Setoran belum diisi</Pill>
+                      )}
                       <StatusPill s={r.reconciliation_status} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <Metric
+                      label="Cup di sistem"
+                      value={num(r.cup_tercatat_sistem)}
+                    />
+                    <Metric
+                      label="Selisih cup"
+                      value={
+                        r.cup_sisa == null
+                          ? "—"
+                          : `${r.selisih_cup > 0 ? "+" : ""}${r.selisih_cup}`
+                      }
+                      tone={cupBad ? "text-red" : "text-muted"}
+                    />
+                    <Metric
+                      label="Setoran tunai"
+                      value={
+                        r.setoran_tunai_fisik == null
+                          ? "—"
+                          : rupiah(r.setoran_tunai_fisik)
+                      }
+                    />
+                    <Metric
+                      label="Selisih tunai"
+                      value={signedRupiah(r.selisih_tunai_idr, rupiah)}
+                      tone={cashBad ? "text-red" : "text-muted"}
+                    />
+                  </div>
+                </ListCard>
+              );
+            })}
+          </ul>
         )}
         <Pager p={d.pagination} onPage={setPage} />
         {s.total_unknown_payment_idr > 0 && (
-          <p className="mt-3 rounded-xl bg-amber-soft p-2.5 text-[11px] text-espresso">
-            Transaksi tanpa metode bayar senilai{" "}
-            <b>{rupiah(s.total_unknown_payment_idr)}</b> ikut menyebabkan
-            selisih kas semu pada shift terkait.
+          <p className="mt-3 flex items-start gap-2 rounded-2xl bg-amber-soft px-3.5 py-2.5 text-xs text-espresso">
+            <Icon
+              name="info"
+              size={15}
+              className="mt-px shrink-0 text-amber-deep"
+            />
+            <span>
+              Transaksi tanpa metode bayar senilai{" "}
+              <b>{rupiah(s.total_unknown_payment_idr)}</b> ikut membuat selisih
+              kas terlihat lebih besar dari yang sebenarnya.
+            </span>
           </p>
         )}
+        <p className="mt-3 text-[11.5px] text-muted">
+          Sisa cup dihitung otomatis dari transaksi. Cek stok fisik saat gerobak
+          kembali.
+        </p>
       </Card>
     </>
   );
@@ -910,80 +1185,115 @@ function Stok({ q }) {
         <EmptyState />
       </div>
     );
+  const byCart = [
+    ...a
+      .reduce((m, r) => {
+        if (!m.has(r.cart_id))
+          m.set(r.cart_id, { id: r.cart_id, name: r.cart_name, rows: {} });
+        m.get(r.cart_id).rows[r.day_type] = r;
+        return m;
+      }, new Map())
+      .values(),
+  ];
+  const DAY = [
+    ["weekday", "Hari kerja"],
+    ["weekend", "Akhir pekan"],
+  ];
   return (
-    <Card
-      className="mt-4"
-      title="Saran stok cup per shift"
-      subtitle={res.data.method}
-    >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
-          <thead>
-            <tr className="bg-cream text-muted">
-              <th className={`${th} text-left`}>GEROBAK</th>
-              <th className={`${th} text-left`}>HARI</th>
-              {[
-                "SHIFT",
-                "RATA2 DIBAWA",
-                "RATA2 TERJUAL",
-                "SISA",
-                "HABIS",
-                "SARAN STOK",
-              ].map((h) => (
-                <th key={h} className={`${th} text-right`}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {a.map((r) => (
-              <tr
-                key={`${r.cart_id}${r.day_type}`}
-                className="border-t border-line"
-              >
-                <td className="px-3 py-2.5 font-semibold">
-                  {cartLabel(r.cart_id)}
-                </td>
-                <td className="px-3 py-2.5 text-muted">
-                  {r.day_type === "weekday" ? "Hari kerja" : "Akhir pekan"}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {num(r.shifts)}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {r.avg_dibawa}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {r.avg_terjual}
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {persen(r.avg_waste_pct)}%
-                </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {r.shifts_habis}×
-                </td>
-                <td className="px-3 py-2.5 text-right">
-                  <b className="tabular-nums text-espresso">
-                    {r.recommended_stock} cup
-                  </b>
-                  {r.gap_vs_current > 5 && (
-                    <p className="text-[11px] text-emerald">
-                      hemat ±{r.gap_vs_current} cup
-                    </p>
-                  )}
-                  {r.gap_vs_current < -5 && (
-                    <p className="text-[11px] text-red">
-                      kurang ±{-r.gap_vs_current} cup
-                    </p>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
+    <>
+      <Card
+        className="mt-4"
+        icon="coffee"
+        title="Berapa cup yang sebaiknya dibawa?"
+        subtitle="Angka besar adalah saran stok per shift. Cukup untuk 9 dari 10 shift."
+      >
+        <ul className="grid gap-3 lg:grid-cols-2">
+          {byCart.map((c) => (
+            <ListCard key={c.id}>
+              <div className="flex items-center gap-3">
+                <CartBadge id={c.id} />
+                <p className="min-w-0 truncate font-display text-[1.05rem] text-espresso">
+                  {c.name}
+                </p>
+              </div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {DAY.map(([k, label]) => {
+                  const r = c.rows[k];
+                  if (!r)
+                    return (
+                      <div
+                        key={k}
+                        className="rounded-xl bg-cream p-3 text-xs text-muted"
+                      >
+                        <p className="font-semibold">{label}</p>
+                        <p className="mt-1">Belum ada shift selesai.</p>
+                      </div>
+                    );
+                  // Cup terpakai menurut stok fisik vs yang tercatat di transaksi: bila jauh beda,
+                  // catatan penjualan shift ini tidak lengkap dan sarannya tidak bisa dipercaya.
+                  const usedPhys = r.avg_dibawa - r.avg_sisa;
+                  const doubtful =
+                    Math.abs(usedPhys - r.avg_terjual) >
+                    Math.max(5, usedPhys * 0.25);
+                  const saveable = !doubtful && r.gap_vs_current > 5;
+                  const short = !doubtful && r.gap_vs_current < -5;
+                  return (
+                    <div key={k} className="rounded-xl bg-cream p-3">
+                      <p className="text-xs font-semibold text-muted">
+                        {label}
+                      </p>
+                      <p className="mt-1 font-display text-2xl leading-none tabular-nums text-espresso">
+                        {r.recommended_stock}
+                        <span className="ml-1 text-sm font-semibold text-muted">
+                          cup
+                        </span>
+                      </p>
+                      <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                        Biasa bawa {num(Math.round(r.avg_dibawa))}, terjual{" "}
+                        {num(Math.round(r.avg_terjual))}
+                        <br />
+                        Sisa {persen(r.avg_waste_pct)}% • habis {r.shifts_habis}
+                        × dari {num(r.shifts)} shift
+                      </p>
+                      <div className="mt-2">
+                        <Pill
+                          tone={
+                            doubtful
+                              ? "warn"
+                              : saveable
+                                ? "ok"
+                                : short
+                                  ? "bad"
+                                  : "muted"
+                          }
+                        >
+                          {doubtful
+                            ? "Catatan penjualan tidak lengkap"
+                            : saveable
+                              ? `Bisa hemat ±${r.gap_vs_current} cup`
+                              : short
+                                ? `Kurang ±${-r.gap_vs_current} cup`
+                                : "Stok sudah pas"}
+                        </Pill>
+                        {doubtful && (
+                          <p className="mt-1.5 text-[11px] text-muted">
+                            Stok fisik terpakai ±{num(Math.round(usedPhys))}{" "}
+                            cup, tapi transaksi hanya mencatat{" "}
+                            {num(Math.round(r.avg_terjual))}. Periksa data
+                            transaksinya dulu.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </ListCard>
+          ))}
+        </ul>
+        <p className="mt-3 text-[11.5px] text-muted">{res.data.method}</p>
+      </Card>
+    </>
   );
 }
 
@@ -1004,11 +1314,30 @@ export default function Reports() {
             ? `Periode ${tgl(f.start)} s.d. ${tgl(f.end)} • ${f.cart === "ALL" ? "Semua gerobak" : cartLabel(f.cart)}`
             : "Memuat…"
         }
-        right={<Pill tone="warn">Data Simulasi Capstone (Agt–Okt 2026)</Pill>}
+        right={
+          <div className="flex flex-wrap items-center gap-2">
+            {f.range?.max && (
+              <Pill tone="muted">Data terakhir: {tgl(f.range.max)}</Pill>
+            )}
+            <button
+              type="button"
+              onClick={f.refresh}
+              disabled={f.refreshing}
+              className={btnGhost}
+            >
+              <Icon
+                name="refresh"
+                size={14}
+                className={f.refreshing ? "animate-spin" : ""}
+              />
+              {f.refreshing ? "Memuat…" : "Perbarui data"}
+            </button>
+          </div>
+        }
       />
       <FilterBar />
-      <div className="mt-4 overflow-x-auto">
-        <SegTabs
+      <div className="mt-4">
+        <ReportTabs
           value={tab}
           onChange={(k) => setSp({ tab: k }, { replace: true })}
           options={TABS}
@@ -1021,8 +1350,10 @@ export default function Reports() {
         <LoadState />
       ) : (
         <>
-          {tab === "penjualan" && <Penjualan q={q} />}
-          {tab === "lokasi" && <Lokasi q={q} />}
+          {tab === "penjualan" && (
+            <Penjualan q={q} start={f.start} end={f.end} />
+          )}
+          {tab === "lokasi" && <Lokasi q={q} start={f.start} end={f.end} />}
           {tab === "rekonsiliasi" && <Rekonsiliasi f={f} />}
           {tab === "stok" && <Stok q={q} />}
         </>
