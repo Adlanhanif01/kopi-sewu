@@ -1,19 +1,19 @@
-// Uji tambah menu admin (POST /admin/menu). DB in-memory via pg-mem.
+// Uji tambah, edit, dan hapus menu admin. DB in-memory via pg-mem.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { newDb } from "pg-mem";
-import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 
 process.env.JWT_SECRET = "test-secret-test-secret-test-secret-123";
 process.env.USE_MOCK_DATA = "true";
 process.env.NODE_ENV = "test";
 
-let server, base, adminToken, staffToken;
+let server, base, adminToken, staffToken, db;
 
 before(async () => {
   const { setPool } = await import("../src/db/pool.js");
   const { createApp } = await import("../src/app.js");
-  const db = newDb();
+  db = newDb();
   db.public.none(`
     CREATE TABLE carts (cart_id varchar(10) PRIMARY KEY, cart_name varchar(50) NOT NULL);
     CREATE TABLE users (
@@ -25,28 +25,25 @@ before(async () => {
       unit_type varchar(10) NOT NULL, price integer NOT NULL, hpp_asumsi integer NOT NULL,
       estimated_margin integer, image_filename varchar(100), image_gdrive_url text,
       is_available boolean NOT NULL DEFAULT true);
+    CREATE TABLE transactions (menu_id varchar(10) NOT NULL);
     INSERT INTO menu (menu_id, category, menu_name, unit_type, price, hpp_asumsi) VALUES
       ('MNU-01','Kopi','Butterscotch','cup',18000,8500),
       ('MNU-13','Botolan','Botolan 1 Liter','botol',75000,36000);`);
-  const h = await bcrypt.hash("rahasia123", 4);
   db.public
     .none(`INSERT INTO users (user_id, full_name, username, password_hash, role) VALUES
-    ('ADM1','Admin','admin1','${h}','admin'), ('STF1','Rani','rani','${h}','staff');`);
+    ('ADM1','Admin','admin1','x','admin'), ('STF1','Rani','rani','x','staff');`);
   const { Pool } = db.adapters.createPg();
   setPool(new Pool());
   server = createApp().listen(0);
   base = `http://localhost:${server.address().port}/api/v1`;
-  const login = async (u) =>
-    (
-      await (
-        await call("POST", "/auth/login", {
-          username: u,
-          password: "rahasia123",
-        })
-      ).json()
-    ).token;
-  adminToken = await login("admin1");
-  staffToken = await login("rani");
+  const sign = (user_id, role) =>
+    jwt.sign(
+      { user_id, role, assigned_cart_id: null },
+      process.env.JWT_SECRET,
+      { algorithm: "HS256", expiresIn: "1h" },
+    );
+  adminToken = sign("ADM1", "admin");
+  staffToken = sign("STF1", "staff");
 });
 after(() => server?.close());
 
@@ -127,4 +124,79 @@ test("tambah menu: validasi", async () => {
   assert.equal(await bad({ category: "Makanan" }), 400);
   assert.equal(await bad({ image_url: "http://tidak-aman" }), 400);
   assert.equal(await bad({ menu_name: "A" }), 400);
+});
+
+test("edit menu: detail, kategori, harga, HPP, dan foto diperbarui", async () => {
+  const r = await call(
+    "PATCH",
+    "/admin/menu/MNU-01",
+    {
+      menu_name: "Butterscotch Edit",
+      category: "Botolan",
+      price: 22000,
+      hpp_asumsi: 9000,
+      image_url: "https://drive.google.com/file/d/photo-id/view",
+    },
+    adminToken,
+  );
+  assert.equal(r.status, 200);
+  const { menu } = await r.json();
+  assert.equal(menu.menu_name, "Butterscotch Edit");
+  assert.equal(menu.category, "Botolan");
+  assert.equal(menu.unit_type, "botol");
+  assert.equal(menu.price, 22000);
+  assert.equal(menu.hpp_asumsi, 9000);
+  assert.equal(
+    menu.image_url,
+    "https://drive.google.com/thumbnail?id=photo-id&sz=w800",
+  );
+
+  const unavailable = await call(
+    "PATCH",
+    "/admin/menu/MNU-01",
+    { is_available: false },
+    adminToken,
+  );
+  assert.equal((await unavailable.json()).menu.is_available, false);
+});
+
+test("edit menu: nama duplikat dan HPP di atas harga ditolak", async () => {
+  const duplicate = await call(
+    "PATCH",
+    "/admin/menu/MNU-01",
+    { menu_name: "Botolan 1 Liter" },
+    adminToken,
+  );
+  assert.equal(duplicate.status, 409);
+
+  const invalidHpp = await call(
+    "PATCH",
+    "/admin/menu/MNU-01",
+    { price: 1000, hpp_asumsi: 2000 },
+    adminToken,
+  );
+  assert.equal(invalidHpp.status, 400);
+});
+
+test("hapus menu: hapus menu kosong dan tolak menu dengan riwayat", async () => {
+  db.public.none("INSERT INTO transactions (menu_id) VALUES ('MNU-13')");
+  const denied = await call(
+    "DELETE",
+    "/admin/menu/MNU-13",
+    undefined,
+    adminToken,
+  );
+  assert.equal(denied.status, 409);
+
+  const removed = await call(
+    "DELETE",
+    "/admin/menu/MNU-01",
+    undefined,
+    adminToken,
+  );
+  assert.equal(removed.status, 200);
+  assert.equal(
+    (await call("DELETE", "/admin/menu/MNU-01", undefined, adminToken)).status,
+    404,
+  );
 });
