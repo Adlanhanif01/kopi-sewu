@@ -15,14 +15,13 @@ export function toMapCart(c) {
   return {
     id: label(c.cart_id),
     cartId: c.cart_id,
-    name: `${c.cart_name} • ${c.area}`,
-    area: c.area,
+    // Gerobak tutup: titiknya hanya perkiraan "biasanya mangkal", jadi nama tempat/alamat tidak ditampilkan.
+    name: aktif ? `${c.cart_name} • ${c.area}` : c.cart_name,
+    area: aktif ? c.area : null,
     barista: c.alias, // alias, bukan nama asli staf
     status: aktif ? "aktif" : "tutup",
     coords: [c.lat, c.lng],
-    landmark: aktif
-      ? c.location_name
-      : `Biasanya mangkal di ${c.location_name}`,
+    landmark: aktif ? c.location_name : null,
     openHours:
       aktif && c.open_since ? `Buka sejak ${c.open_since} WIB` : "Tutup",
     live: !!c.live,
