@@ -100,5 +100,9 @@ export const SegTabs = ({
   </div>
 );
 
+/** Tombol utama. Saat nonaktif jadi abu-krem yang jelas, bukan oranye pudar. */
+export const btnPrimary =
+  "bg-gradient-amber inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-espresso shadow-cta transition enabled:hover:brightness-105 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-sand disabled:text-muted disabled:shadow-none disabled:ring-1 disabled:ring-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber";
+
 export const btnGhost =
   "inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-espresso transition-colors hover:bg-sand disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-amber";

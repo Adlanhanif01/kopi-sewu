@@ -11,6 +11,11 @@ import BrandMark from "../components/BrandMark.jsx";
 import Icon from "../components/Icon.jsx";
 import AiChatWidget from "../components/ai/AiChatWidget.jsx";
 import ErrorBoundary from "../components/ErrorBoundary.jsx";
+import {
+  Avatar,
+  ProfileSheet,
+  transition,
+} from "../components/admin/Profile.jsx";
 import { useAuth } from "../lib/auth.jsx";
 import { FilterProvider } from "../lib/filters.jsx";
 
@@ -114,7 +119,7 @@ function BottomTab({ n }) {
   );
 }
 
-function AccountMenu({ user, onLogout }) {
+function AccountMenu({ user, onLogout, onEdit, row }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -136,28 +141,72 @@ function AccountMenu({ user, onLogout }) {
   }, [open]);
 
   return (
-    <div ref={ref} className="relative">
+    <div
+      ref={ref}
+      className={row ? "relative border-t border-white/10 pt-3" : "relative"}
+    >
       <button
         type="button"
         aria-label="Menu akun"
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen(!open)}
-        className="grid size-11 place-items-center rounded-xl focus-visible:outline-2 focus-visible:outline-amber"
+        className={`focus-visible:outline-2 focus-visible:outline-amber ${row ? "flex w-full items-center gap-3 rounded-2xl border border-espresso-line bg-white/5 p-3 text-left hover:bg-white/10" : "flex min-h-11 items-center gap-2 rounded-xl"}`}
       >
-        <span className="grid size-9 place-items-center rounded-xl bg-amber-soft text-xs font-bold text-amber-deep">
-          {initialsOf(user.full_name)}
+        <Avatar
+          user={user}
+          initials={initialsOf(user.full_name)}
+          className="ks-trigger-avatar size-9"
+        />
+        {row && (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold">
+              {user.full_name}
+            </span>
+            <span className="block text-xs text-cream/55">Atur akun</span>
+          </span>
+        )}
+        <span
+          aria-hidden="true"
+          className={
+            row
+              ? "text-cream/60"
+              : "-order-1 grid size-6 place-items-center rounded-full bg-amber text-dark"
+          }
+        >
+          <svg
+            viewBox="0 0 12 12"
+            className={`size-3.5 transition-transform ${open !== !!row ? "rotate-180" : ""}`}
+          >
+            <path
+              d="M2 4l4 4 4-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+          </svg>
         </span>
       </button>
       {open && (
         <div
           role="menu"
-          className="anim-drop absolute top-full right-0 mt-1 w-60 rounded-2xl border border-espresso-line bg-dark p-2 text-cream shadow-float"
+          className={`anim-drop absolute w-60 ${row ? "bottom-full left-0 mb-2" : "top-full right-0 mt-1"} rounded-2xl border border-espresso-line bg-dark p-2 text-cream shadow-float`}
         >
           <p className="truncate px-3 pt-2 pb-1 text-sm font-semibold">
             {user.full_name}
           </p>
           <p className="px-3 pb-2 text-xs text-cream/55">Admin</p>
+          <button
+            role="menuitem"
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onEdit();
+            }}
+            className="flex min-h-11 w-full items-center rounded-xl px-3 text-sm font-semibold text-cream/80 hover:bg-white/5"
+          >
+            Edit profil
+          </button>
           <Link
             role="menuitem"
             to="/"
@@ -184,6 +233,8 @@ export default function AdminLayout() {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [chatOpen, setChatOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const editProfile = (v) => transition(() => setProfileOpen(v));
 
   // Pindah halaman dari menu = mulai dari atas (layout tidak ikut di-render ulang oleh router).
   useEffect(() => {
@@ -256,31 +307,16 @@ export default function AdminLayout() {
               </span>
             </span>
           </button>
-          <div className="flex items-center gap-3 border-t border-white/10 pt-4">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-soft text-xs font-bold text-amber-deep">
-              {initialsOf(user.full_name)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{user.full_name}</p>
-              <Link
-                to="/"
-                className="text-xs text-cream/60 hover:text-cream focus-visible:outline-2 focus-visible:outline-amber"
-              >
-                Lihat situs
-              </Link>
-            </div>
-            <button
-              type="button"
-              onClick={out}
-              aria-label="Keluar"
-              title="Keluar"
-              className="grid size-9 place-items-center rounded-lg text-cream/60 hover:bg-white/5 hover:text-cream focus-visible:outline-2 focus-visible:outline-amber"
-            >
-              <Icon name="logout" size={18} />
-            </button>
-          </div>
+          <AccountMenu
+            row
+            user={user}
+            onLogout={out}
+            onEdit={() => editProfile(true)}
+          />
         </div>
       </aside>
+
+      {profileOpen && <ProfileSheet onClose={() => editProfile(false)} />}
 
       {/* HP & tablet: bilah atas ringkas */}
       <header className="sticky top-0 z-30 bg-dark text-cream lg:hidden">
@@ -296,7 +332,11 @@ export default function AdminLayout() {
                 Kopi Sewu · Ruang admin
               </p>
             </div>
-            <AccountMenu user={user} onLogout={out} />
+            <AccountMenu
+              user={user}
+              onLogout={out}
+              onEdit={() => editProfile(true)}
+            />
           </div>
         </div>
       </header>
@@ -320,6 +360,8 @@ export default function AdminLayout() {
           />
         </FilterProvider>
       </main>
+
+      {profileOpen && <ProfileSheet onClose={() => editProfile(false)} />}
 
       {/* HP & tablet: navigasi bawah (mudah dijangkau ibu jari) */}
       <nav

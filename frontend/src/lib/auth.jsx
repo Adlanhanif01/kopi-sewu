@@ -36,6 +36,14 @@ export function AuthProvider({ children }) {
     setSession(null);
   }, []);
 
+  const updateUser = useCallback((user) => {
+    setSession((s) => {
+      const next = s && { ...s, user };
+      write(next);
+      return next;
+    });
+  }, []);
+
   const login = useCallback(async (username, password) => {
     const data = await api("/auth/login", {
       method: "POST",
@@ -53,7 +61,9 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   return (
-    <AuthCtx.Provider value={{ user: session?.user ?? null, login, logout }}>
+    <AuthCtx.Provider
+      value={{ user: session?.user ?? null, login, logout, updateUser }}
+    >
       {children}
     </AuthCtx.Provider>
   );

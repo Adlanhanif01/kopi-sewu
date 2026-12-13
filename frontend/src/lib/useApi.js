@@ -14,10 +14,19 @@ export function useApi(path) {
     let alive = true;
     setState((s) => ({ ...s, loading: true, error: "" }));
     api(path)
-      .then((data) => alive && setState({ data, error: "", loading: false }))
+      .then(
+        (data) => alive && setState({ data, path, error: "", loading: false }),
+      )
       .catch(
         (e) =>
-          alive && setState({ data: null, error: e.message, loading: false }),
+          alive &&
+          // Gagal memuat ulang path yang sama: data lama dipertahankan agar layar & form tidak hilang.
+          setState((s) => ({
+            data: s.path === path ? s.data : null,
+            path: s.path,
+            error: e.message,
+            loading: false,
+          })),
       );
     return () => {
       alive = false;

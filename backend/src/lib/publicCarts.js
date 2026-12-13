@@ -91,10 +91,13 @@ export async function fetchPublicCarts(q, opts) {
        LEFT JOIN locations cl ON cl.location_id = c.current_location_id
        LEFT JOIN (
          SELECT cart_id, MAX(start_time)::text AS shift_start
-           FROM shifts WHERE status = 'aktif' GROUP BY cart_id
+           FROM shifts
+          WHERE status = 'aktif' AND ($1::date IS NULL OR shift_date = $1::date)
+          GROUP BY cart_id
        ) active_shift ON active_shift.cart_id = c.cart_id
       WHERE c.is_authorized = TRUE
       ORDER BY c.cart_id`,
+    [opts?.today ?? null],
   );
   return buildPublicCarts(rows, opts);
 }

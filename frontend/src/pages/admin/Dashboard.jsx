@@ -41,6 +41,7 @@ import {
   btnGhost,
 } from "../../components/ui.jsx";
 import { useApi, useAutoReload } from "../../lib/useApi.js";
+import ShiftPanel from "../../components/admin/ShiftPanel.jsx";
 import { useFilters } from "../../lib/filters.jsx";
 import { EP } from "../../lib/endpoints.js";
 import { downloadCsv } from "../../lib/csv.js";
@@ -76,14 +77,7 @@ const ma7 = (rows) =>
 function RainDot({ cx, cy, payload }) {
   if (payload?.weather !== "Hujan" || cx == null) return null;
   return (
-    <circle
-      cx={cx}
-      cy={cy}
-      r={3.5}
-      fill={C_RAIN}
-      stroke="#fff"
-      strokeWidth={2}
-    />
+    <circle cx={cx} cy={cy} r={6} fill={C_RAIN} stroke="#fff" strokeWidth={2} />
   );
 }
 
@@ -221,7 +215,7 @@ export default function Dashboard() {
         </HowToRead>
         <FilterBar />
 
-        <div className="mt-4 grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3 lg:[&>*:nth-child(5)]:col-span-2 2xl:grid-cols-5 2xl:[&>*:nth-child(5)]:col-span-1">
+        <div className="mt-4 grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3 max-lg:[&>*:nth-child(1)]:col-span-2 max-lg:[&>*:nth-child(5)]:col-span-2 lg:[&>*:nth-child(5)]:col-span-2 2xl:grid-cols-5 2xl:[&>*:nth-child(5)]:col-span-1">
           <Kpi
             reveal
             accent
@@ -286,21 +280,23 @@ export default function Dashboard() {
             hint={`+ ${num(kpi.total_bottles_sold)} botol`}
             hintClass="text-muted"
           />
-          <Kpi
-            reveal
-            revealDelay={240}
-            icon="alert"
-            label={
-              <Term hint="Sesi jualan (shift) satu gerobak dalam sehari yang jumlah cup atau uang setorannya tidak cocok dengan catatan penjualan. Sebaiknya dicek ke staf.">
-                Perlu perhatian
-              </Term>
-            }
-            value={`${num(kpi.high_discrepancy_shifts)} shift`}
-            hint={`Selisih tinggi • ${num(kpi.total_unrecorded_cups)} cup selisih`}
-            hintClass={
-              kpi.high_discrepancy_shifts ? "text-red" : "text-emerald"
-            }
-          />
+          <ShiftPanel>
+            <Kpi
+              reveal
+              revealDelay={240}
+              icon="alert"
+              label={
+                <Term hint="Sesi jualan (shift) satu gerobak dalam sehari yang jumlah cup atau uang setorannya tidak cocok dengan catatan penjualan. Sebaiknya dicek ke staf.">
+                  Perlu perhatian
+                </Term>
+              }
+              value={`${num(kpi.high_discrepancy_shifts)} shift`}
+              hint={`Selisih tinggi • ${num(kpi.total_unrecorded_cups)} cup selisih`}
+              hintClass={
+                kpi.high_discrepancy_shifts ? "text-red" : "text-emerald"
+              }
+            />
+          </ShiftPanel>
         </div>
 
         {noData ? (
