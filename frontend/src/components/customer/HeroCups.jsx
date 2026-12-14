@@ -7,7 +7,7 @@ const FAVORITES = ["MNU-06", "MNU-08", "MNU-09"]; // kiri, tengah, kanan
 
 const SLOTS = [
   "left-0 top-[16%] z-0 -rotate-12",
-  "left-[30%] top-0 z-10 md:left-[24%]",
+  "left-[30%] top-0 z-10",
   "right-0 top-[18%] z-0 rotate-12",
 ];
 
@@ -29,10 +29,7 @@ export default function HeroCups({ menus = [], onSelectMenu, className = "" }) {
   return (
     <div className={`relative shrink-0 ${className}`}>
       {picks.map((m, i) => (
-        <div
-          key={i}
-          className={`absolute h-[72%] w-[40%] md:h-[68%] md:w-[52%] ${SLOTS[i]}`}
-        >
+        <div key={i} className={`absolute h-[72%] w-[40%] ${SLOTS[i]}`}>
           <button
             type="button"
             disabled={!m}
@@ -58,7 +55,7 @@ export default function HeroCups({ menus = [], onSelectMenu, className = "" }) {
         </div>
       ))}
 
-      <span className="absolute bottom-0 left-1/2 z-20 grid aspect-square w-[27%] -translate-x-1/2 md:w-[40%] place-items-center rounded-full bg-cream shadow-float ring-2 ring-amber">
+      <span className="absolute bottom-0 left-1/2 z-20 grid aspect-square w-[27%] -translate-x-1/2 place-items-center rounded-full bg-cream shadow-float ring-2 ring-amber">
         <BrandMark size={72} className="size-[86%]" />
       </span>
     </div>

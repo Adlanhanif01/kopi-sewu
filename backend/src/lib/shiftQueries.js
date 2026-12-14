@@ -7,11 +7,13 @@ export const SHIFT_COLS = `shift_id, shift_date::text AS shift_date, cart_id, lo
   mode_operasi, start_time::text AS start_time, end_time::text AS end_time, weather,
   cup_dibawa, cup_sisa, botol_dibawa, botol_sisa, setoran_tunai_fisik, mutasi_qris_aktual, status`;
 
-export async function findActiveShift(q, cartId) {
+/** `lock: true` (hanya di dalam withTransaction) mengunci baris shift agar penjualan,
+ *  ubah/hapus, dan penutupan shift tidak bisa saling menyalip saat stok dihitung. */
+export async function findActiveShift(q, cartId, { lock = false } = {}) {
   const { rows } = await q(
     `SELECT ${SHIFT_COLS} FROM shifts
       WHERE cart_id = $1 AND status = 'aktif'
-      ORDER BY start_time DESC LIMIT 1`,
+      ORDER BY start_time DESC LIMIT 1${lock ? " FOR UPDATE" : ""}`,
     [cartId],
   );
   return rows[0] ?? null;
@@ -48,7 +50,7 @@ export async function closeStaleShifts(q, cartId, today, closingTime) {
 
 export async function shiftTransactions(q, shiftId) {
   const { rows } = await q(
-    `SELECT qty, unit_type, total_price, payment_method
+    `SELECT transaction_id, qty, unit_type, total_price, payment_method
        FROM transactions WHERE shift_id = $1`,
     [shiftId],
   );

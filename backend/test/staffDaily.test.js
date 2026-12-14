@@ -43,6 +43,10 @@ before(async () => {
       updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE transaction_audit_log (audit_id serial PRIMARY KEY, transaction_id varchar(15) NOT NULL, shift_id varchar(20), action varchar(10) NOT NULL,
       actor_user_id varchar(15), before_data jsonb, after_data jsonb, created_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE transaction_void_requests (request_id serial PRIMARY KEY, transaction_id varchar(15) NOT NULL, shift_id varchar(20) NOT NULL,
+      cart_id varchar(10) NOT NULL, detail text NOT NULL, reason text NOT NULL, requested_by varchar(15), status varchar(10) NOT NULL DEFAULT 'pending',
+      decided_by varchar(15), decided_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
+      request_type varchar(10) NOT NULL DEFAULT 'void', new_data jsonb);
     INSERT INTO locations VALUES ('LOC-01','Outlet','Tiban',1.1,103.9), ('LOC-02','Tiban Centre','Tiban',1.12,103.95);
     INSERT INTO carts (cart_id, cart_name, unit_type, home_location_id, default_mode, cup_capacity) VALUES
       ('CRT-00','Outlet','outlet_tetap','LOC-01','tetap',120),
@@ -172,52 +176,70 @@ test("alur penuh: mulai shift, catat, ubah, hapus (audit), lalu selesai shift me
   assert.ok(day.rows.every((r) => r.editable));
   assert.equal((await call("GET", "/transactions", budi)).body.rows.length, 0);
 
-  const p = await call("PATCH", "/transactions/TRX-000001", rani, { qty: 3 });
-  assert.equal(p.status, 200);
-  assert.equal(p.body.row.total_price, 45000);
   assert.equal(
-    Number(
-      db.public.one(
-        "SELECT version FROM transaction_spreadsheet_sync WHERE transaction_id = 'TRX-000001'",
-      ).version,
-    ),
-    2,
-  );
-  assert.equal(
-    (await call("PATCH", "/transactions/TRX-000001", budi, { qty: 1 })).status,
+    (await call("DELETE", "/transactions/TRX-000002", rani)).status,
     404,
   );
-
-  const d = await call("DELETE", "/transactions/TRX-000002", rani);
-  assert.equal(d.status, 200);
+  const why = { reason: "salah input menu" };
   assert.equal(
-    Number(
-      db.public.one(
-        "SELECT version FROM transaction_spreadsheet_sync WHERE transaction_id = 'TRX-000002'",
-      ).version,
-    ),
-    2,
+    (await call("POST", "/transactions/TRX-000002/void", budi, why)).status,
+    404,
   );
+  assert.equal(
+    (await call("POST", "/transactions/TRX-000002/void", rani, why)).status,
+    201,
+  );
+  const list = (await call("GET", "/admin/void-requests", admin)).body.rows;
+  assert.equal(
+    (
+      await call("POST", `/admin/void-requests/${list[0].request_id}`, admin, {
+        approve: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await call("GET", "/transactions", rani)).body.rows.length, 1);
 
   const en = await call("POST", "/shifts/end", rani, {
-    cup_sisa: 47,
-    setoran_tunai_fisik: 45000,
+    setoran_tunai_fisik: 30000,
     mutasi_qris_aktual: 0,
   });
   assert.equal(en.status, 200);
   assert.equal(en.body.reconciliation.status, "cocok");
 
-  const locked = await call("PATCH", "/transactions/TRX-000001", rani, {
-    qty: 1,
-  });
+  const locked = await call("POST", "/transactions/TRX-000001/void", rani, why);
   assert.equal(locked.status, 403);
   assert.equal(locked.body.error, "TX_LOCKED");
-  assert.equal(
-    (await call("DELETE", "/transactions/TRX-000001", rani)).body.error,
-    "TX_LOCKED",
-  );
   day = (await call("GET", "/transactions", rani)).body;
   assert.equal(day.rows[0].lock_reason, "SHIFT_ENDED");
+});
+
+test("stok terkunci: sisa dihitung server, tidak bisa dipalsukan atau dilampaui", async () => {
+  at("2026-12-06 10:00:00");
+  await call("POST", "/shifts/start", rani, { cup_dibawa: 5 });
+  const c = await call(
+    "POST",
+    "/transactions",
+    rani,
+    sale({ items: [item(4)] }),
+  );
+  assert.equal(c.status, 201);
+  const over = await call(
+    "POST",
+    "/transactions",
+    rani,
+    sale({ items: [item(2)] }),
+  );
+  assert.equal(over.body.error, "STOCK_EXCEEDED");
+  const cur = await call("GET", "/shifts/current", rani);
+  assert.equal(cur.body.shift.stok.cup_sisa, 1);
+  const end = await call("POST", "/shifts/end", rani, {
+    cup_sisa: 5,
+    botol_sisa: 3,
+  });
+  assert.equal(end.status, 200);
+  assert.equal(end.body.shift.cup_sisa, 1);
+  assert.equal(end.body.shift.botol_sisa, 0);
 });
 
 test("jam closing: tepat 22:00 semua perubahan ditolak walau shift belum ditutup", async () => {
@@ -231,14 +253,13 @@ test("jam closing: tepat 22:00 semua perubahan ditolak walau shift belum ditutup
     201,
   );
   const c = await call("POST", "/transactions", rani, sale());
-  const id = c.body.transaction_id;
-  at("2026-12-06 21:59:00");
-  assert.equal(
-    (await call("PATCH", `/transactions/${id}`, rani, { qty: 4 })).status,
-    200,
-  );
   at("2026-12-06 22:00:00");
-  const r = await call("PATCH", `/transactions/${id}`, rani, { qty: 5 });
+  const r = await call(
+    "POST",
+    `/transactions/${c.body.transaction_id}/void`,
+    rani,
+    { reason: "salah input" },
+  );
   assert.equal(r.status, 403);
   assert.match(r.body.message, /jam closing/);
   assert.equal(
@@ -264,20 +285,15 @@ test("hari berikutnya: transaksi kemarin hanya-baca; shift yang lupa ditutup oto
     ).status,
     201,
   );
-  const c = await call(
-    "POST",
-    "/transactions",
-    budi,
-    sale(),
-  );
+  const c = await call("POST", "/transactions", budi, sale());
   at("2026-12-07 08:00:00");
   const cur = await call("GET", "/shifts/current", budi);
   assert.equal(cur.body.shift, null);
   const r = await call(
-    "PATCH",
-    `/transactions/${c.body.transaction_id}`,
+    "POST",
+    `/transactions/${c.body.transaction_id}/void`,
     budi,
-    { qty: 1 },
+    { reason: "salah input" },
   );
   assert.equal(r.status, 403);
   const old = (await call("GET", "/transactions?date=2026-12-06", budi)).body;
@@ -333,9 +349,11 @@ test("outlet memakai lokasi dasar, tidak dapat pindah titik atau mengirim GPS", 
   );
 });
 
-test("GPS mengizinkan shift tanpa lokasi dasar; otorisasi admin hanya menyembunyikan gerobak", async () => {
+test("GPS mengizinkan shift tanpa lokasi dasar; izin dicabut di tengah shift menyembunyikan gerobak dari peta", async () => {
   at("2026-12-09 08:00:00");
-  db.public.none("UPDATE carts SET home_location_id = NULL WHERE cart_id = 'CRT-01'");
+  db.public.none(
+    "UPDATE carts SET home_location_id = NULL WHERE cart_id = 'CRT-01'",
+  );
   const hidden = await call(
     "PATCH",
     "/admin/carts/CRT-01/authorization",
@@ -343,6 +361,15 @@ test("GPS mengizinkan shift tanpa lokasi dasar; otorisasi admin hanya menyembuny
     { allowed: false },
   );
   assert.equal(hidden.status, 200);
+  // Izin dicabut = shift baru ditolak (lihat tes "izin gerobak dicabut admin"); aktifkan lagi untuk memulai.
+  assert.equal(
+    (
+      await call("PATCH", "/admin/carts/CRT-01/authorization", admin, {
+        allowed: true,
+      })
+    ).status,
+    200,
+  );
 
   const started = await call("POST", "/shifts/start", rani, {
     cup_dibawa: 20,

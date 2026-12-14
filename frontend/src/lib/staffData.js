@@ -23,7 +23,7 @@ import { EP } from "./endpoints.js";
  * ENDPOINT LIVE (riwayat harian + shift) — penjelasan lengkap: docs/FITUR_STAF_RIWAYAT_HARIAN.md
  * GET   /shifts/current            -> { server_time, wib, closing, cart, shift|null }
  * POST  /shifts/start              { cup_dibawa, botol_dibawa?, mode_operasi?, weather? }
- * POST  /shifts/end                { cup_sisa, setoran_tunai_fisik?, mutasi_qris_aktual? }
+ * POST  /shifts/end                { setoran_tunai_fisik?, mutasi_qris_aktual? }  (sisa stok dihitung server)
  * GET   /transactions?date=        -> { date, is_today, closing, summary, shifts[], rows[] }
  * PATCH /transactions/:id          { menu_id?, qty?, payment_method? }   403 TX_LOCKED bila terkunci
  * DELETE /transactions/:id                                               403 TX_LOCKED bila terkunci
@@ -223,9 +223,18 @@ export const endShift = (o) =>
 export const sendLocation = (o) =>
   api(EP.shiftLocation, { method: "POST", body: body(o) });
 export const getDayTransactions = (date) => api(EP.txByDate(date));
-export const updateTransaction = (id, o) =>
-  api(EP.tx(id), { method: "PATCH", body: body(o) });
-export const deleteTransaction = (id) => api(EP.tx(id), { method: "DELETE" });
+export const requestVoid = (id, reason) =>
+  api(`/transactions/${encodeURIComponent(id)}/void`, {
+    method: "POST",
+    body: { reason },
+  });
+
+export const getNotifications = () => api("/transactions/notifications");
+export const requestEdit = (id, payload) =>
+  api(`/transactions/${encodeURIComponent(id)}/edit`, {
+    method: "POST",
+    body: payload,
+  });
 
 /** Ambil data + reload manual. Data lama tetap tampil saat memuat ulang (tanpa berkedip). */
 export function useRemote(fetcher, deps, { skip = false } = {}) {

@@ -18,19 +18,19 @@ export function Pill({ tone = "muted", children, className = "" }) {
   );
 }
 
-export function PageHeader({ eyebrow, title, subtitle, right }) {
+/** `eyebrow` tetap diterima agar halaman lama tidak error, tetapi tidak ditampilkan: menu sudah menunjukkan lokasi. */
+export function PageHeader({ title, subtitle, right }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        {eyebrow && (
-          <p className="text-[11px] font-bold tracking-widest text-muted">
-            {eyebrow}
-          </p>
-        )}
-        <h1 className="mt-1 text-[1.65rem] leading-tight text-espresso sm:text-4xl">
+    <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0 max-w-2xl">
+        <h1 className="text-[1.6rem] leading-[1.15] tracking-tight text-espresso text-balance sm:text-[2rem] lg:text-[2.35rem]">
           {title}
         </h1>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+        {subtitle && (
+          <p className="mt-1.5 text-sm leading-relaxed text-muted">
+            {subtitle}
+          </p>
+        )}
       </div>
       {right}
     </header>
@@ -74,9 +74,16 @@ export function ChartTip({ active, payload, label, format }) {
   );
 }
 
-export const SegTabs = ({ value, onChange, options, label, className = "" }) => (
+export const SegTabs = ({
+  value,
+  onChange,
+  options,
+  label,
+  className = "",
+  stack = false,
+}) => (
   <div
-    className={`flex rounded-xl bg-sand p-1 text-xs font-semibold ${className}`}
+    className={`${stack ? "grid grid-cols-2 gap-1 sm:flex sm:gap-0" : "flex"} rounded-xl bg-sand p-1 text-xs font-semibold ${className}`}
     role="group"
     aria-label={label}
   >
@@ -86,13 +93,17 @@ export const SegTabs = ({ value, onChange, options, label, className = "" }) => 
         type="button"
         onClick={() => onChange(k)}
         aria-pressed={value === k}
-        className={`min-h-9 rounded-lg px-3 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-amber ${value === k ? "bg-white text-espresso shadow-card" : "text-muted"}`}
+        className={`min-h-9 min-w-0 flex-1 rounded-lg px-3 py-1.5 transition-colors sm:flex-none focus-visible:outline-2 focus-visible:outline-amber ${value === k ? "bg-white text-espresso shadow-card" : "text-muted"}`}
       >
         {text}
       </button>
     ))}
   </div>
 );
+
+/** Tombol utama. Saat nonaktif jadi abu-krem yang jelas, bukan oranye pudar. */
+export const btnPrimary =
+  "bg-gradient-amber inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-espresso shadow-cta transition enabled:hover:brightness-105 enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-none disabled:bg-sand disabled:text-muted disabled:shadow-none disabled:ring-1 disabled:ring-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber";
 
 export const btnGhost =
   "inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-espresso transition-colors hover:bg-sand disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-amber";

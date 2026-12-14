@@ -1,5 +1,11 @@
 // Ikon garis (gaya Lucide) ditulis inline supaya tidak perlu menambah dependensi baru.
 const PATHS = {
+  bell: (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </>
+  ),
   user: (
     <>
       <circle cx="12" cy="8" r="4" />
@@ -43,6 +49,12 @@ const PATHS = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7.5v5M12 16.2h.01" />
+    </>
+  ),
+  chat: (
+    <>
+      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" />
+      <path d="M8 12h.01M12 12h.01M16 12h.01" />
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
@@ -215,6 +227,7 @@ const PATHS = {
   login: (
     <path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 8l-4 4 4 4M6 12h10" />
   ),
+  arrowLeft: <path d="M19 12H5M11 18l-6-6 6-6" />,
   arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
   arrowDown: <path d="M7 7l10 10M17 8v9H8" />,
   help: (

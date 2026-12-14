@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import BrandMark from "../components/BrandMark.jsx";
 import Icon from "../components/Icon.jsx";
 import { useAuth } from "../lib/auth.jsx";
@@ -78,10 +78,13 @@ export default function Login() {
   return (
     <main className="bean-ambience flex min-h-dvh flex-col px-4 pb-5 pt-5 sm:px-8 sm:py-8">
       <div className="flex items-center justify-between text-xs font-semibold text-muted">
-        <span className="flex items-center gap-2">
-          <span className="size-2 rounded-full bg-emerald" /> Semua sistem
-          normal
-        </span>
+        <Link
+          to="/"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-white/70 hover:text-espresso focus-visible:outline-2 focus-visible:outline-amber"
+        >
+          <Icon name="arrowLeft" size={16} />
+          Kembali
+        </Link>
         <button
           type="button"
           onClick={() => setHelp((v) => !v)}

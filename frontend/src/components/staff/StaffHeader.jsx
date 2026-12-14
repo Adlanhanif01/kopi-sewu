@@ -21,10 +21,16 @@ function useOnline() {
 
 export { useOnline };
 
-export default function StaffHeader({ cartLabel, name, onLogout, online }) {
+export default function StaffHeader({
+  cartLabel,
+  name,
+  onLogout,
+  online,
+  bell = null,
+}) {
   return (
     <header className="bg-gradient-espresso pt-safe sticky top-0 z-30 text-cream">
-      <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between gap-2 px-3 xs:px-4 sm:h-16 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-2 px-3 xs:px-4 sm:h-16 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <BrandMark
             size={32}
@@ -45,6 +51,7 @@ export default function StaffHeader({ cartLabel, name, onLogout, online }) {
               <Icon name="wifiOff" size={14} /> Offline
             </span>
           )}
+          {bell}
           <button
             type="button"
             onClick={onLogout}

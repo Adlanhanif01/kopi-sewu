@@ -122,16 +122,20 @@ function SelectedCard({ cart, nowMs, copied, onCopy }) {
         <StatusPill active={active} />
       </div>
 
-      <p className="mt-4 flex items-start gap-2 text-[14px] font-semibold leading-snug text-espresso">
-        <Icon
-          name="pin"
-          size={16}
-          className="mt-0.5 shrink-0 text-amber-deep"
-        />
-        <span>{cart.landmark}</span>
-      </p>
+      {active && cart.landmark && (
+        <p className="mt-4 flex items-start gap-2 text-[14px] font-semibold leading-snug text-espresso">
+          <Icon
+            name="pin"
+            size={16}
+            className="mt-0.5 shrink-0 text-amber-deep"
+          />
+          <span>{cart.landmark}</span>
+        </p>
+      )}
 
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] font-medium text-muted">
+      <div
+        className={`${active ? "mt-3" : "mt-4"} flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] font-medium text-muted`}
+      >
         <span className="inline-flex items-center gap-1.5">
           <Icon name="user" size={14} /> Barista {cart.barista}
         </span>
@@ -148,37 +152,39 @@ function SelectedCard({ cart, nowMs, copied, onCopy }) {
 
       {!active && (
         <p className="mt-3 rounded-2xl bg-sand px-3.5 py-2.5 text-[13px] leading-snug text-muted">
-          Gerobak sedang tutup. Titik di peta adalah lokasi yang biasa dipakai,
-          bukan posisi saat ini.
+          Gerobak sedang tutup. Titik abu-abu di peta hanya perkiraan area
+          biasanya mangkal, bukan posisi saat ini.
         </p>
       )}
 
-      <div className="mt-4 grid grid-cols-[1.35fr_1fr] gap-2.5">
-        <a
-          href={mapsUrl(cart)}
-          target="_blank"
-          rel="noreferrer"
-          className="flex h-12 items-center justify-center gap-2 rounded-full bg-espresso text-[14px] font-bold text-cream transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
-        >
-          <Icon name="navigation" size={16} /> Buka Maps
-        </a>
-        <button
-          type="button"
-          onClick={onCopy}
-          className="flex h-12 items-center justify-center gap-2 rounded-full bg-sand text-[14px] font-bold text-espresso transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-amber"
-        >
-          {copied ? (
-            <>
-              <Icon name="check" size={15} className="text-emerald" />
-              <span className="text-emerald">Tersalin</span>
-            </>
-          ) : (
-            <>
-              <Icon name="copy" size={15} /> Salin
-            </>
-          )}
-        </button>
-      </div>
+      {active && (
+        <div className="mt-4 grid grid-cols-[1.35fr_1fr] gap-2.5">
+          <a
+            href={mapsUrl(cart)}
+            target="_blank"
+            rel="noreferrer"
+            className="flex h-12 items-center justify-center gap-2 rounded-full bg-espresso text-[14px] font-bold text-cream transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+          >
+            <Icon name="navigation" size={16} /> Buka Maps
+          </a>
+          <button
+            type="button"
+            onClick={onCopy}
+            className="flex h-12 items-center justify-center gap-2 rounded-full bg-sand text-[14px] font-bold text-espresso transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-amber"
+          >
+            {copied ? (
+              <>
+                <Icon name="check" size={15} className="text-emerald" />
+                <span className="text-emerald">Tersalin</span>
+              </>
+            ) : (
+              <>
+                <Icon name="copy" size={15} /> Salin
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -213,7 +219,7 @@ function CartRow({ cart, onPick }) {
             className={`size-1.5 rounded-full ${active ? "bg-emerald" : "bg-muted/50"}`}
           />
           {active ? "Mangkal" : "Tutup"}
-          {cart.km != null && (
+          {active && cart.km != null && (
             <span className="font-medium text-muted">
               · {jarakLabel(cart.km)}
             </span>

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { query } from "../db/pool.js";
+import { query, withTransaction } from "../db/pool.js";
 import {
   resolvePeriod,
   parse,
@@ -9,6 +9,10 @@ import {
   TODAY_WIB,
 } from "../lib/filters.js";
 import { driveImageUrl } from "./menu.js";
+import { queueSpreadsheetSync } from "../lib/spreadsheetSync.js";
+import { stockOf, planEdit, assertStock } from "../lib/staffRules.js";
+import { shiftTransactions } from "../lib/shiftQueries.js";
+import { httpError } from "../lib/httpError.js";
 import { publish } from "../lib/cartHub.js";
 import {
   isSpreadsheetSyncConfigured,
@@ -18,6 +22,9 @@ import {
 // Operasional admin (semua khusus role admin; middleware dipasang di routes/index.js).
 //   GET   /admin/fleet?date=YYYY-MM-DD          status armada + performa hari itu (default: hari ini WIB)
 //   PATCH /admin/carts/:cart_id/authorization   izin gerobak tampil di peta publik (carts.is_authorized)
+//   POST  /admin/carts                          tambah gerobak baru (cart_id dibuat otomatis: CRT-05, ...)
+//   PATCH /admin/carts/:cart_id                 ubah nama / mode / lokasi basis / kapasitas / nama penjaga
+//   DELETE /admin/carts/:cart_id                hapus gerobak (ditolak bila masih ada staf atau punya riwayat penjualan)
 //   GET   /admin/transactions                   log transaksi (filter + paginasi)
 //   GET   /admin/transactions/recent            transaksi terbaru
 //   GET   /admin/transactions/export            CSV sesuai filter
@@ -26,10 +33,166 @@ import {
 //   GET   /admin/transactions/compare           perbandingan cepat bulan terpilih vs bulan sebelumnya
 //   GET   /admin/menu                           katalog + performa penjualan
 //   POST  /admin/menu                           tambah menu baru (menu_id dibuat otomatis)
-//   PATCH /admin/menu/:menu_id                  ubah harga / HPP / ketersediaan
+//   PATCH /admin/menu/:menu_id                  ubah detail / harga / ketersediaan
+//   DELETE /admin/menu/:menu_id                 hapus menu yang belum punya riwayat transaksi
 const router = Router();
 
 /* ───────────────────────────── ARMADA ───────────────────────────── */
+
+// Pengajuan pembatalan transaksi dari staf.
+router.get("/void-requests", async (_req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT * FROM transaction_void_requests WHERE status = 'pending' ORDER BY request_id`,
+    );
+    res.json({
+      rows: rows.map((r) => ({
+        request_id: r.request_id,
+        transaction_id: r.transaction_id,
+        cart_id: r.cart_id,
+        detail: r.detail,
+        reason: r.reason,
+        request_type: r.request_type ?? "void", // "void" | "edit"
+      })),
+    });
+  } catch (e) {
+    if (e.code === "42P01") return res.json({ rows: [] }); // tabel belum dimigrasi
+    next(e);
+  }
+});
+
+router.post("/void-requests/:id", async (req, res, next) => {
+  try {
+    const approve = req.body?.approve === true;
+    await withTransaction(async (q) => {
+      const found = await q(
+        `SELECT * FROM transaction_void_requests WHERE request_id = $1 AND status = 'pending' FOR UPDATE`,
+        [Number(req.params.id) || 0],
+      );
+      const r = found.rows[0];
+      if (!r)
+        throw httpError(
+          404,
+          "NOT_FOUND",
+          "Pengajuan tidak ditemukan atau sudah diputuskan",
+        );
+      await q(
+        `UPDATE transaction_void_requests SET status = $2, decided_by = $3, decided_at = NOW() WHERE request_id = $1`,
+        [
+          r.request_id,
+          approve ? "approved" : "rejected",
+          req.user?.user_id ?? null,
+        ],
+      );
+      if (!approve) return;
+      const shift = (
+        await q(`SELECT * FROM shifts WHERE shift_id = $1 FOR UPDATE`, [
+          r.shift_id,
+        ])
+      ).rows[0];
+      const tx = (
+        await q(
+          `SELECT * FROM transactions WHERE transaction_id = $1 AND shift_id = $2`,
+          [r.transaction_id, r.shift_id],
+        )
+      ).rows[0];
+      if (!tx) return;
+      if ((r.request_type ?? "void") === "edit") {
+        // Perubahan: hitung ulang dari data menu saat ini, cek stok, ubah baris, catat audit 'update'.
+        const menuRows = (
+          await q(
+            `SELECT menu_id, menu_name, category, unit_type, price, hpp_asumsi, is_available FROM menu`,
+          )
+        ).rows;
+        const proposal =
+          typeof r.new_data === "string" ? JSON.parse(r.new_data) : r.new_data;
+        const { next, changed } = planEdit(
+          tx,
+          proposal ?? {},
+          Object.fromEntries(menuRows.map((m) => [m.menu_id, m])),
+        );
+        if (changed) {
+          const sold = await shiftTransactions(q, r.shift_id);
+          assertStock(
+            shift,
+            sold,
+            sold.map((x) =>
+              x.transaction_id === tx.transaction_id ? next : x,
+            ),
+          );
+          await q(
+            `UPDATE transactions SET menu_id=$2, menu_name=$3, category=$4, unit_type=$5, qty=$6,
+                    unit_price=$7, total_price=$8, hpp_asumsi_total=$9, payment_method=$10, order_type=$11
+              WHERE transaction_id=$1`,
+            [
+              tx.transaction_id,
+              next.menu_id,
+              next.menu_name,
+              next.category,
+              next.unit_type,
+              next.qty,
+              next.unit_price,
+              next.total_price,
+              next.hpp_asumsi_total,
+              next.payment_method,
+              next.order_type,
+            ],
+          );
+          const after = (
+            await q(`SELECT * FROM transactions WHERE transaction_id = $1`, [
+              tx.transaction_id,
+            ])
+          ).rows[0];
+          await q(
+            `INSERT INTO transaction_audit_log (transaction_id, shift_id, action, actor_user_id, before_data, after_data)
+             VALUES ($1,$2,'update',$3,$4,$5)`,
+            [
+              tx.transaction_id,
+              tx.shift_id,
+              req.user?.user_id ?? null,
+              JSON.stringify(tx),
+              JSON.stringify(after),
+            ],
+          );
+          await queueSpreadsheetSync(q, tx.transaction_id);
+          if (shift.cup_sisa !== null) {
+            const stok = stockOf(shift, await shiftTransactions(q, r.shift_id));
+            await q(
+              `UPDATE shifts SET cup_sisa = $2, botol_sisa = $3 WHERE shift_id = $1`,
+              [r.shift_id, stok.cup_sisa, stok.botol_sisa],
+            );
+          }
+        }
+        return;
+      }
+      await q(`DELETE FROM transactions WHERE transaction_id = $1`, [
+        tx.transaction_id,
+      ]);
+      await q(
+        `INSERT INTO transaction_audit_log (transaction_id, shift_id, action, actor_user_id, before_data, after_data)
+         VALUES ($1,$2,'delete',$3,$4,NULL)`,
+        [
+          tx.transaction_id,
+          tx.shift_id,
+          req.user?.user_id ?? null,
+          JSON.stringify(tx),
+        ],
+      );
+      await queueSpreadsheetSync(q, tx.transaction_id);
+      // shift yang sudah ditutup staf: sisa stok dihitung ulang
+      if (shift.cup_sisa !== null) {
+        const stok = stockOf(shift, await shiftTransactions(q, r.shift_id));
+        await q(
+          `UPDATE shifts SET cup_sisa = $2, botol_sisa = $3 WHERE shift_id = $1`,
+          [r.shift_id, stok.cup_sisa, stok.botol_sisa],
+        );
+      }
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
 
 router.get("/fleet", async (req, res, next) => {
   try {
@@ -66,7 +229,9 @@ router.get("/fleet", async (req, res, next) => {
        ), open_sh AS (
          SELECT DISTINCT ON (s.cart_id) s.cart_id, s.shift_id, to_char(s.start_time,'YYYY-MM-DD"T"HH24:MI:SS') AS started_at,
                 s.cup_dibawa, s.location_id
-           FROM shifts s WHERE s.status='aktif' ORDER BY s.cart_id, s.start_time DESC
+           FROM shifts s WHERE s.status='aktif' AND s.shift_date = $2::date ORDER BY s.cart_id, s.start_time DESC
+       ), stale_sh AS (
+         SELECT DISTINCT cart_id FROM shifts WHERE status='aktif' AND shift_date < $2::date
        ), last_sh AS (
          SELECT DISTINCT ON (s.cart_id) s.cart_id, to_char(s.shift_date,'YYYY-MM-DD') AS d, s.location_id
            FROM shifts s ORDER BY s.cart_id, s.shift_date DESC, s.start_time DESC
@@ -74,7 +239,7 @@ router.get("/fleet", async (req, res, next) => {
          SELECT cart_id, to_char(MAX(transaction_timestamp),'YYYY-MM-DD"T"HH24:MI:SS') AS last_tx FROM transactions GROUP BY cart_id
        )
        SELECT c.cart_id, c.cart_name, c.unit_type, c.default_mode, c.staff_alias, c.cup_capacity,
-              c.is_authorized, c.is_active,
+              c.is_authorized, c.is_active, c.home_location_id,
               c.current_latitude::float8 AS current_latitude, c.current_longitude::float8 AS current_longitude,
               to_char(c.last_updated_at AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD"T"HH24:MI:SS') AS last_updated_at,
               hl.location_name AS home_location_name, hl.area AS home_area,
@@ -88,7 +253,7 @@ router.get("/fleet", async (req, res, next) => {
               COALESCE(ds.shifts,0) AS shifts_today, COALESCE(ds.open_shifts,0) AS open_shifts_today,
               to_char(ds.first_start,'HH24:MI') AS first_start, to_char(ds.last_end,'HH24:MI') AS last_end,
               os.shift_id AS open_shift_id, os.started_at AS open_shift_started_at, os.cup_dibawa AS open_cup_dibawa,
-              ls.d AS last_shift_date, ag.last_tx AS last_tx_at
+              ls.d AS last_shift_date, ag.last_tx AS last_tx_at, st.cart_id AS stale_cart_id
          FROM carts c
          LEFT JOIN locations hl ON hl.location_id = c.home_location_id
          LEFT JOIN locations cl ON cl.location_id = c.current_location_id
@@ -99,8 +264,9 @@ router.get("/fleet", async (req, res, next) => {
          LEFT JOIN last_sh ls ON ls.cart_id = c.cart_id
          LEFT JOIN locations ll ON ll.location_id = ls.location_id
          LEFT JOIN agg ag ON ag.cart_id = c.cart_id
+         LEFT JOIN stale_sh st ON st.cart_id = c.cart_id
         ORDER BY c.cart_id`,
-      [target],
+      [target, today],
     );
     const staff = await query(
       `SELECT user_id, full_name, username, assigned_cart_id, is_account_active
@@ -110,7 +276,9 @@ router.get("/fleet", async (req, res, next) => {
     for (const s of staff.rows) (byCart[s.assigned_cart_id] ??= []).push(s);
 
     const carts = rows.map((c) => {
-      const live = c.is_active || c.open_shift_id;
+      // Shift hari lalu yang lupa ditutup tidak boleh membuat gerobak terlihat masih berjualan.
+      const stale = Boolean(c.stale_cart_id) && !c.open_shift_id;
+      const live = Boolean(c.open_shift_id) || (Boolean(c.is_active) && !stale);
       const status = !c.is_authorized ? "diblokir" : live ? "aktif" : "offline";
       const shiftLabel = c.open_shift_started_at
         ? `Sejak ${c.open_shift_started_at.slice(11, 16)}`
@@ -131,7 +299,7 @@ router.get("/fleet", async (req, res, next) => {
         staff_id: byCart[c.cart_id]?.[0]?.user_id ?? null,
         status,
         is_authorized: c.is_authorized,
-        is_active: Boolean(c.is_active),
+        is_active: Boolean(c.is_active) && !stale,
         gps_allowed: c.is_authorized,
         shift_label: shiftLabel,
         location_name:
@@ -141,11 +309,12 @@ router.get("/fleet", async (req, res, next) => {
           c.home_location_name,
         location_live: Boolean(c.current_location_name ?? c.open_location_name),
         area: c.current_area ?? c.open_area ?? c.home_area,
+        home_location_id: c.home_location_id,
         home_location_name: c.home_location_name,
         current_location_latitude: c.current_location_latitude,
         current_location_longitude: c.current_location_longitude,
-        current_latitude: c.current_latitude,
-        current_longitude: c.current_longitude,
+        current_latitude: stale ? null : c.current_latitude,
+        current_longitude: stale ? null : c.current_longitude,
         last_updated_at: c.last_updated_at,
         cup_capacity: c.cup_capacity,
         cups_sold_today: c.cups_sold_today,
@@ -203,6 +372,212 @@ router.patch("/carts/:cart_id/authorization", async (req, res, next) => {
         .json({ error: "NOT_FOUND", message: "Gerobak tidak ditemukan" });
     publish(); // peta customer ikut berubah seketika (SSE)
     res.json({ cart: rows[0] });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ─────────────────────── KELOLA GEROBAK (tambah / ubah / hapus) ─────────────────────── */
+
+const CART_MODES = ["tetap", "mangkal", "keliling"];
+const cartShape = {
+  cart_name: z
+    .string()
+    .trim()
+    .min(1, "Nama gerobak wajib diisi")
+    .max(50, "Nama gerobak maksimal 50 karakter"),
+  default_mode: z.enum(CART_MODES, { message: "Mode operasi tidak valid" }),
+  staff_alias: z.string().trim().max(30, "Nama penjaga maksimal 30 karakter"),
+  home_location_id: z
+    .string()
+    .trim()
+    .min(1, "Pilih lokasi basis gerobak")
+    .max(10, "Lokasi basis tidak valid"),
+  cup_capacity: z.coerce
+    .number({ message: "Kapasitas harus berupa angka" })
+    .int("Kapasitas harus bilangan bulat")
+    .min(1, "Kapasitas minimal 1 cup")
+    .max(1000, "Kapasitas maksimal 1.000 cup"),
+};
+const createCartSchema = z.object({
+  ...cartShape,
+  staff_alias: cartShape.staff_alias.optional(),
+});
+const patchCartSchema = z
+  .object(cartShape)
+  .partial()
+  .refine((o) => Object.keys(o).length > 0, "Tidak ada perubahan yang dikirim");
+
+// Outlet tetap hanya untuk mode "tetap"; selain itu dianggap gerobak keliling/mangkal.
+const unitTypeOf = (mode) =>
+  mode === "tetap" ? "outlet_tetap" : "gerobak_keliling";
+
+const CART_SELECT = `
+  SELECT c.cart_id, c.cart_name, c.unit_type, c.default_mode, c.staff_alias, c.home_location_id,
+         c.cup_capacity, c.is_authorized, c.is_active,
+         l.location_name AS home_location_name, l.area AS home_area
+    FROM carts c LEFT JOIN locations l ON l.location_id = c.home_location_id`;
+
+async function assertLocation(id) {
+  const { rows } = await query(
+    "SELECT 1 FROM locations WHERE location_id = $1",
+    [id],
+  );
+  if (!rows[0]) throw badRequest("Lokasi basis yang dipilih tidak ditemukan");
+}
+async function assertCartNameFree(name, exceptId = null) {
+  const { rows } = await query(
+    "SELECT cart_id FROM carts WHERE LOWER(cart_name) = LOWER($1) AND cart_id <> $2",
+    [name, exceptId ?? ""],
+  );
+  if (rows[0])
+    throw httpError(
+      409,
+      "CONFLICT",
+      "Nama gerobak sudah dipakai. Gunakan nama lain.",
+    );
+}
+// ID berformat tetap CRT-00, CRT-01, ... (lanjut dari nomor terbesar yang ada)
+async function nextCartId() {
+  const { rows } = await query(
+    "SELECT cart_id FROM carts WHERE cart_id LIKE 'CRT-%'",
+  );
+  const max = rows.reduce(
+    (m, r) => Math.max(m, parseInt(r.cart_id.slice(4), 10) || 0),
+    -1,
+  );
+  return `CRT-${String(max + 1).padStart(2, "0")}`;
+}
+
+router.post("/carts", async (req, res, next) => {
+  try {
+    const b = parse(createCartSchema, req.body);
+    await assertLocation(b.home_location_id);
+    await assertCartNameFree(b.cart_name);
+    let cartId = null;
+    for (let attempt = 0; attempt < 5 && !cartId; attempt++) {
+      const candidate = await nextCartId();
+      try {
+        await query(
+          `INSERT INTO carts (cart_id, cart_name, unit_type, default_mode, staff_alias,
+                              home_location_id, cup_capacity, source_status, is_authorized, is_active)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,'input_admin',TRUE,FALSE)`,
+          [
+            candidate,
+            b.cart_name,
+            unitTypeOf(b.default_mode),
+            b.default_mode,
+            b.staff_alias || "Belum ditentukan",
+            b.home_location_id,
+            b.cup_capacity,
+          ],
+        );
+        cartId = candidate;
+      } catch (e) {
+        if (e.code !== "23505") throw e; // nomor ID dipakai admin lain barusan: coba nomor berikutnya
+      }
+    }
+    if (!cartId) throw new Error("Gagal membuat ID gerobak, coba lagi");
+    const { rows } = await query(`${CART_SELECT} WHERE c.cart_id = $1`, [
+      cartId,
+    ]);
+    publish();
+    res.status(201).json({ cart: rows[0] });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.patch("/carts/:cart_id", async (req, res, next) => {
+  try {
+    const b = parse(patchCartSchema, req.body);
+    const id = req.params.cart_id;
+    const found = await query("SELECT 1 FROM carts WHERE cart_id = $1", [id]);
+    if (!found.rows[0])
+      throw httpError(404, "NOT_FOUND", "Gerobak tidak ditemukan");
+    if (b.home_location_id) await assertLocation(b.home_location_id);
+    if (b.cart_name) await assertCartNameFree(b.cart_name, id);
+
+    const sets = [];
+    const params = [id];
+    const add = (col, v) => {
+      params.push(v);
+      sets.push(`${col} = $${params.length}`);
+    };
+    if (b.cart_name !== undefined) add("cart_name", b.cart_name);
+    if (b.default_mode !== undefined) {
+      add("default_mode", b.default_mode);
+      add("unit_type", unitTypeOf(b.default_mode));
+    }
+    if (b.staff_alias !== undefined)
+      add("staff_alias", b.staff_alias || "Belum ditentukan");
+    if (b.home_location_id !== undefined)
+      add("home_location_id", b.home_location_id);
+    if (b.cup_capacity !== undefined) add("cup_capacity", b.cup_capacity);
+    await query(
+      `UPDATE carts SET ${sets.join(", ")} WHERE cart_id = $1`,
+      params,
+    );
+    const { rows } = await query(`${CART_SELECT} WHERE c.cart_id = $1`, [id]);
+    publish();
+    res.json({ cart: rows[0] });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete("/carts/:cart_id", async (req, res, next) => {
+  try {
+    const id = req.params.cart_id;
+    const found = await query(
+      "SELECT cart_name FROM carts WHERE cart_id = $1",
+      [id],
+    );
+    if (!found.rows[0])
+      throw httpError(404, "NOT_FOUND", "Gerobak tidak ditemukan");
+
+    const staff = await query(
+      `SELECT full_name FROM users
+        WHERE assigned_cart_id = $1 AND role = 'staff' AND is_account_active = TRUE
+        ORDER BY full_name`,
+      [id],
+    );
+    if (staff.rows.length)
+      throw httpError(
+        409,
+        "CONFLICT",
+        `Gerobak masih dipegang ${staff.rows.map((s) => s.full_name).join(", ")}. Pindahkan staf ke gerobak lain lewat Akun staf dulu.`,
+      );
+
+    // Gerobak yang pernah berjualan tidak dihapus agar riwayat & rekonsiliasi tetap utuh.
+    const used = await query(
+      `SELECT 1 FROM shifts WHERE cart_id = $1
+       UNION ALL SELECT 1 FROM transactions WHERE cart_id = $1 LIMIT 1`,
+      [id],
+    );
+    if (used.rows[0])
+      throw httpError(
+        409,
+        "CONFLICT",
+        "Gerobak ini punya riwayat penjualan sehingga tidak bisa dihapus. Cabut izin tampilnya agar disembunyikan dari peta.",
+      );
+
+    try {
+      await query("DELETE FROM carts WHERE cart_id = $1", [id]);
+    } catch (e) {
+      if (e.code === "23503")
+        throw httpError(
+          409,
+          "CONFLICT",
+          "Gerobak masih dipakai data lain sehingga tidak bisa dihapus.",
+        );
+      throw e;
+    }
+    publish();
+    res.json({
+      cart_id: id,
+      message: `${found.rows[0].cart_name} dihapus dari armada.`,
+    });
   } catch (e) {
     next(e);
   }
@@ -687,11 +1062,9 @@ router.post("/menu", async (req, res, next) => {
           ],
         );
         const { image_gdrive_url, ...row } = rows[0];
-        return res
-          .status(201)
-          .json({
-            menu: { ...row, image_url: driveImageUrl(image_gdrive_url) },
-          });
+        return res.status(201).json({
+          menu: { ...row, image_url: driveImageUrl(image_gdrive_url) },
+        });
       } catch (e) {
         if (e.code !== "23505") throw e;
         if (String(e.constraint ?? e.detail ?? "").includes("menu_name"))
@@ -709,6 +1082,14 @@ router.post("/menu", async (req, res, next) => {
 
 const menuPatch = z
   .object({
+    menu_name: z
+      .string({ message: "Nama menu wajib diisi" })
+      .trim()
+      .min(2, "Nama menu minimal 2 huruf")
+      .max(60, "Nama menu maksimal 60 karakter"),
+    category: z.enum(["Kopi", "Non Kopi", "Botolan"], {
+      message: "Pilih kategori menu",
+    }),
     price: z
       .number({ message: "Harga harus angka" })
       .int("Harga harus bilangan bulat")
@@ -720,6 +1101,14 @@ const menuPatch = z
       .min(0, "HPP tidak boleh negatif")
       .max(1_000_000),
     is_available: z.boolean({ message: "is_available harus true/false" }),
+    image_url: z
+      .string()
+      .trim()
+      .max(500, "Tautan foto terlalu panjang")
+      .refine(
+        (v) => v === "" || /^https:\/\//.test(v),
+        "Tautan foto harus diawali https://",
+      ),
   })
   .partial()
   .refine((o) => Object.keys(o).length > 0, "Tidak ada perubahan yang dikirim");
@@ -728,24 +1117,99 @@ router.patch("/menu/:menu_id", async (req, res, next) => {
   try {
     const patch = parse(menuPatch, req.body);
     const cur = await query(
-      "SELECT price, hpp_asumsi FROM menu WHERE menu_id = $1",
+      `SELECT menu_name, category, price, hpp_asumsi, image_gdrive_url
+         FROM menu WHERE menu_id = $1`,
       [req.params.menu_id],
     );
     if (!cur.rows[0])
       return res
         .status(404)
         .json({ error: "NOT_FOUND", message: "Menu tidak ditemukan" });
-    const price = patch.price ?? cur.rows[0].price;
-    const hpp = patch.hpp_asumsi ?? cur.rows[0].hpp_asumsi;
-    if (hpp > price)
+    const current = cur.rows[0];
+    const price = patch.price ?? current.price;
+    const hpp = patch.hpp_asumsi ?? current.hpp_asumsi;
+    const menuName = patch.menu_name ?? current.menu_name;
+    const category = patch.category ?? current.category;
+    // Hanya dicek saat angka diubah, agar saklar Tersedia/Habis tidak pernah tertahan data lama.
+    const editsMoney =
+      patch.price !== undefined || patch.hpp_asumsi !== undefined;
+    if (editsMoney && hpp > price)
       throw badRequest("HPP tidak boleh lebih besar dari harga jual");
-    const { rows } = await query(
-      `UPDATE menu SET price = $2, hpp_asumsi = $3, is_available = COALESCE($4, is_available)
-        WHERE menu_id = $1
-    RETURNING menu_id, menu_name, price, hpp_asumsi, estimated_margin, is_available`,
-      [req.params.menu_id, price, hpp, patch.is_available ?? null],
+    const duplicate = await query(
+      `SELECT 1 FROM menu
+        WHERE LOWER(menu_name) = LOWER($1) AND menu_id <> $2`,
+      [menuName, req.params.menu_id],
     );
-    res.json({ menu: rows[0] });
+    if (duplicate.rows[0])
+      throw httpError(409, "DUPLICATE", `Menu bernama "${menuName}" sudah ada`);
+    const imageUrl =
+      patch.image_url === undefined
+        ? current.image_gdrive_url
+        : patch.image_url || null;
+    try {
+      const { rows } = await query(
+        `UPDATE menu
+            SET menu_name = $2, category = $3, unit_type = $4, price = $5,
+                hpp_asumsi = $6, image_gdrive_url = $7,
+                is_available = COALESCE($8, is_available)
+          WHERE menu_id = $1
+      RETURNING menu_id, menu_name, category, unit_type, price, hpp_asumsi,
+                estimated_margin, is_available, image_gdrive_url`,
+        [
+          req.params.menu_id,
+          menuName,
+          category,
+          category === "Botolan" ? "botol" : "cup",
+          price,
+          hpp,
+          imageUrl,
+          patch.is_available ?? null,
+        ],
+      );
+      const { image_gdrive_url, ...menu } = rows[0];
+      res.json({ menu: { ...menu, image_url: driveImageUrl(image_gdrive_url) } });
+    } catch (e) {
+      if (e.code === "23505")
+        throw httpError(409, "DUPLICATE", `Menu bernama "${menuName}" sudah ada`);
+      throw e;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.delete("/menu/:menu_id", async (req, res, next) => {
+  try {
+    const id = req.params.menu_id;
+    const found = await query("SELECT menu_name FROM menu WHERE menu_id = $1", [
+      id,
+    ]);
+    if (!found.rows[0])
+      throw httpError(404, "NOT_FOUND", "Menu tidak ditemukan");
+
+    const used = await query(
+      "SELECT 1 FROM transactions WHERE menu_id = $1 LIMIT 1",
+      [id],
+    );
+    if (used.rows[0])
+      throw httpError(
+        409,
+        "CONFLICT",
+        "Menu ini punya riwayat penjualan sehingga tidak bisa dihapus. Tandai sebagai habis agar tidak muncul untuk dijual.",
+      );
+
+    try {
+      await query("DELETE FROM menu WHERE menu_id = $1", [id]);
+    } catch (e) {
+      if (e.code === "23503")
+        throw httpError(
+          409,
+          "CONFLICT",
+          "Menu masih dipakai data lain sehingga tidak bisa dihapus.",
+        );
+      throw e;
+    }
+    res.json({ menu_id: id, message: `${found.rows[0].menu_name} dihapus.` });
   } catch (e) {
     next(e);
   }

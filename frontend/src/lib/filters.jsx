@@ -51,6 +51,8 @@ const read = () => {
 
 export function FilterProvider({ children }) {
   const [info, setInfo] = useState({ range: null, carts: [], error: "" });
+  const [version, setVersion] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [f, setF] = useState(() => ({
     preset: "all",
     cart: "ALL",
@@ -78,6 +80,41 @@ export function FilterProvider({ children }) {
       alive = false;
     };
   }, []);
+
+  // Muat ulang rentang data + paksa semua laporan mengambil data terbaru dari database.
+  // Tanpa ini, shift baru yang dibuat staf tidak muncul sebelum halaman di-refresh.
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const r = await api("/dashboard/range");
+      setInfo({
+        range: { min: r.min, max: r.max },
+        carts: r.carts,
+        error: "",
+      });
+      setVersion((v) => v + 1);
+    } catch {
+      /* gagal: biarkan data lama tampil */
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  // Kembali ke tab ini setelah >1 menit: ambil data terbaru otomatis.
+  useEffect(() => {
+    let last = Date.now();
+    const onVisible = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - last > 60_000
+      ) {
+        last = Date.now();
+        refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
 
   useEffect(() => {
     try {
@@ -116,6 +153,8 @@ export function FilterProvider({ children }) {
     setPreset,
     setCustom,
     setCart,
+    refresh,
+    refreshing,
     /** query string untuk endpoint dashboard */
     qs: (extra = {}) => {
       const p = new URLSearchParams();
@@ -124,6 +163,7 @@ export function FilterProvider({ children }) {
         p.set("end_date", effective.end);
       }
       p.set("cart_id", f.cart);
+      if (version) p.set("_v", version); // mengubah URL = memaksa ambil ulang
       for (const [k, v] of Object.entries(extra))
         if (v !== undefined && v !== "" && v !== null) p.set(k, v);
       return p.toString();

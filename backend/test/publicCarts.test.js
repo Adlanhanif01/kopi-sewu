@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPublicCarts, GPS_FRESH_MS } from "../src/lib/publicCarts.js";
+import {
+  buildPublicCarts,
+  fetchPublicCarts,
+  GPS_FRESH_MS,
+} from "../src/lib/publicCarts.js";
+import { reverseGeocode, _reset } from "../src/lib/reverseGeocode.js";
 
 const base = {
   cart_id: "CRT-01",
@@ -29,8 +34,8 @@ test("GPS segar -> live; DECIMAL (string dari pg) dikonversi ke angka", () => {
     [
       {
         ...base,
-        current_latitude: "1.130000",
-        current_longitude: "104.052900",
+        current_latitude: "1.200500",
+        current_longitude: "104.100200",
         last_updated_at: new Date(T0 - 30_000),
       },
     ],
@@ -39,9 +44,13 @@ test("GPS segar -> live; DECIMAL (string dari pg) dikonversi ke angka", () => {
   const c = r.carts[0];
   assert.deepEqual(
     [c.lat, c.lng, c.position_source, c.live, c.status, c.open_since],
-    [1.13, 104.0529, "gps", true, "aktif", "08:01"],
+    [1.2005, 104.1002, "gps", true, "aktif", "08:01"],
   );
-  assert.equal(c.location_name, "Spot");
+  // GPS di sekitar titik pilihan staf -> nama titik itu dipakai
+  assert.deepEqual(
+    [c.location_name, c.area, c.name_source],
+    ["Spot", "B", "lokasi"],
+  );
 });
 
 test("GPS basi -> live=false tetapi posisi terakhir tetap; batas tepat 120 detik masih live", () => {
@@ -129,4 +138,115 @@ test("keluaran publik tidak memuat data internal", () => {
     "is_authorized",
   ])
     assert.ok(!(k in c), k);
+});
+
+const farGps = {
+  ...base,
+  current_latitude: "-6.917464", // Bandung, sedangkan titik pilihan staf di Batam
+  current_longitude: "107.619123",
+  last_updated_at: new Date(T0),
+};
+
+test("GPS jauh dari titik pilihan staf -> nama Batam TIDAK ditempel ke posisi Bandung", () => {
+  const c = buildPublicCarts([farGps], { nowMs: T0 }).carts[0];
+  assert.deepEqual([c.lat, c.lng], [-6.917464, 107.619123]);
+  assert.notEqual(c.location_name, "Spot");
+  assert.notEqual(c.area, "B");
+  assert.equal(c.name_source, "gps");
+  assert.equal(c.location_name, "Posisi live gerobak (GPS)");
+});
+
+test("GPS jauh + nama dari geocoding -> memakai nama hasil geocoding", () => {
+  const c = buildPublicCarts(
+    [{ ...farGps, gps_name: "Jl. Asia Afrika, Braga", gps_area: "Bandung" }],
+    { nowMs: T0 },
+  ).carts[0];
+  assert.deepEqual(
+    [c.location_name, c.area, c.name_source],
+    ["Jl. Asia Afrika, Braga", "Bandung", "geocode"],
+  );
+});
+
+test("tanpa titik pilihan staf, GPS dibandingkan dengan titik asal", () => {
+  const noCur = { ...base, cur_name: null, cur_lat: null, cur_lng: null };
+  const near = buildPublicCarts(
+    [
+      {
+        ...noCur,
+        current_latitude: "1.1004",
+        current_longitude: "104.0003",
+        last_updated_at: new Date(T0),
+      },
+    ],
+    { nowMs: T0 },
+  ).carts[0];
+  assert.deepEqual([near.location_name, near.name_source], ["Rumah", "lokasi"]);
+  const far = buildPublicCarts(
+    [{ ...farGps, cur_name: null, cur_lat: null, cur_lng: null }],
+    { nowMs: T0 },
+  ).carts[0];
+  assert.equal(far.name_source, "gps");
+});
+
+test("fetchPublicCarts memanggil geocoder hanya untuk gerobak buka yang GPS-nya jauh", async () => {
+  const calls = [];
+  const q = async () => ({
+    rows: [
+      farGps,
+      { ...base, cart_id: "CRT-02" }, // tanpa GPS
+      { ...farGps, cart_id: "CRT-03", shift_start: null }, // tutup
+    ],
+  });
+  const r = await fetchPublicCarts(q, {
+    nowMs: T0,
+    geocode: async (lat, lng) => {
+      calls.push([lat, lng]);
+      return { name: "Braga", area: "Bandung" };
+    },
+  });
+  assert.deepEqual(calls, [[-6.917464, 107.619123]]);
+  assert.equal(
+    r.carts.find((c) => c.cart_id === "CRT-01").location_name,
+    "Braga",
+  );
+  assert.equal(r.closed[0].location_name, "Rumah"); // gerobak tutup tetap di titik asalnya
+});
+
+test("reverseGeocode: parse Nominatim, cache per sel, dan gagal -> null tanpa error", async () => {
+  _reset();
+  let hits = 0;
+  const ok = async () => {
+    hits++;
+    return {
+      ok: true,
+      json: async () => ({
+        name: "",
+        address: { road: "Jalan Braga", suburb: "Braga", city: "Bandung" },
+      }),
+    };
+  };
+  const o = { fetchImpl: ok, enabled: true };
+  assert.deepEqual(await reverseGeocode(-6.9174, 107.6191, o), {
+    name: "Jalan Braga, Braga",
+    area: "Bandung",
+  });
+  await reverseGeocode(-6.91741, 107.61912, o); // titik hampir sama -> dari cache
+  assert.equal(hits, 1);
+
+  _reset();
+  const boom = async () => {
+    throw new Error("offline");
+  };
+  assert.equal(
+    await reverseGeocode(1, 104, { fetchImpl: boom, enabled: true }),
+    null,
+  );
+  assert.equal(
+    await reverseGeocode(1, 104, { fetchImpl: ok, enabled: false }),
+    null,
+  );
+  assert.equal(
+    await reverseGeocode(NaN, 104, { fetchImpl: ok, enabled: true }),
+    null,
+  );
 });
