@@ -156,7 +156,6 @@ export default function Dashboard() {
           ? `Periode ${tgl(f.start)} s.d. ${tgl(f.end)} • ${f.cart === "ALL" ? "Semua gerobak" : cartLabel(f.cart)}`
           : "Memuat…"
       }
-      right={<Pill tone="warn">Data Simulasi Capstone (Agt–Okt 2026)</Pill>}
     />
   );
   if (error)

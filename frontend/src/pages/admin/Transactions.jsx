@@ -196,9 +196,6 @@ export default function Transactions() {
         eyebrow="OPERASIONAL / TRANSAKSI"
         title="Setiap cup, tercatat."
         subtitle="Log transaksi POS langsung dari database, lengkap dengan filter dan ekspor CSV"
-        right={
-          <Pill tone="warn">Data simulasi Agt–Okt 2026 + transaksi kasir</Pill>
-        }
       />
       <HowToRead id="transaksi">
         <p>
