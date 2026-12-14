@@ -45,6 +45,14 @@ before(async () => {
             fact_blocks_used: ["facts_omzet_penjualan"],
             fallback_used: false,
             rahasia: "tidak boleh lolos",
+            ...(aeMode === "chart" && {
+              chart_data: {
+                type: "bar",
+                title: "Omzet",
+                labels: ["Agustus", "Oktober"],
+                datasets: [{ label: "Omzet", data: [173071000, 183802000] }],
+              },
+            }),
           }),
         );
       });
@@ -165,3 +173,14 @@ for (const mode of ["error", "garbage", "slow"]) {
     assert.equal(all.at(-1).predicted_intent, null);
   });
 }
+
+test("chart_data dari AE diteruskan ke frontend", async () => {
+  aeMode = "chart";
+  const j = await (
+    await chat({ session_id: "s-chart", question: "grafik omzet" })
+  ).json();
+  assert.equal(j.chart_data.labels.length, 2);
+  assert.equal(j.chart_data.datasets[0].data[1], 183802000);
+  assert.equal(j.rahasia, undefined);
+  aeMode = "ok";
+});

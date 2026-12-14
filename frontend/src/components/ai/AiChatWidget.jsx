@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import Icon from "../Icon.jsx";
 import { Pill } from "../ui.jsx";
 import RichText from "./RichText.jsx";
+import AiChart from "./AiChart.jsx";
 import { useFilters } from "../../lib/filters.jsx";
 import {
   AI_MAX_QUESTION,
@@ -121,6 +122,7 @@ function AiMessage({ m, onRetry, busy }) {
     <div className="mr-6">
       <div className="rounded-2xl rounded-bl-md bg-white px-4 py-3 text-[0.9rem] leading-relaxed text-espresso ring-1 ring-line">
         <RichText text={m.text} />
+        {m.chart_data && <AiChart chartData={m.chart_data} />}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-1">
         {meta.demo && <Pill tone="warn">Jawaban contoh</Pill>}
@@ -201,6 +203,7 @@ export default function AiChatWidget({ open, onOpenChange, userId, userName }) {
             id: uid(),
             from: "ai",
             text: r.answer,
+            chart_data: r.chart_data ?? undefined,
             meta: pickMeta(r),
             failed,
             q: failed ? question : undefined,

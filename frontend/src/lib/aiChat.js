@@ -17,7 +17,9 @@ import { EP } from "./endpoints.js";
  *                                           //   | tanya_rekonsiliasi_setoran | di_luar_konteks
  *           confidence?: number,            // 0..1
  *           sources_used?: string[],        // mis. ["RAG-01","RAG-06"]
- *           fact_blocks_used?: string[]     // mis. ["facts_omzet_penjualan"]
+ *           fact_blocks_used?: string[],    // mis. ["facts_omzet_penjualan"]
+ *           chart_data?: object             // bila ada, digambar oleh components/ai/AiChart.jsx
+ *                                           //   (bentuk yang dikenal: lib/aiChart.js)
  *         }
  *   date_range diterima Express tetapi belum diteruskan ke FastAPI (data tetap Agt-Okt 2026).
  *
