@@ -1,27 +1,40 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { EP } from "./endpoints.js";
+import { cartLabel } from "./cartMapIcon.js";
 
 // Peta customer real-time. Data awal lewat GET /carts/active, lalu diperbarui seketika lewat
 // SSE (GET /carts/stream). Bila SSE putus/tidak didukung, otomatis jatuh ke polling tiap 15 detik.
 const BASE = `${import.meta.env.VITE_API_URL ?? ""}/api/v1`;
 const POLL_MS = 15000;
 
-const label = (id) => (id === "CRT-00" ? "OUT" : `G${id.replace("CRT-", "")}`);
-
 /** Bentuk API -> bentuk yang dipakai komponen peta customer. */
 export function toMapCart(c) {
   const aktif = c.status === "aktif";
+  const isOutlet = c.unit_type === "outlet_tetap";
+  const hasStaffGps = c.position_source === "gps";
+  const hasLocation = isOutlet || hasStaffGps;
+  const coords =
+    hasLocation &&
+    c.lat != null &&
+    c.lng != null &&
+    Number.isFinite(Number(c.lat)) &&
+    Number.isFinite(Number(c.lng))
+      ? [Number(c.lat), Number(c.lng)]
+      : null;
   return {
-    id: label(c.cart_id),
+    id: cartLabel(c.cart_id),
     cartId: c.cart_id,
-    // Gerobak tutup: titiknya hanya perkiraan "biasanya mangkal", jadi nama tempat/alamat tidak ditampilkan.
-    name: aktif ? `${c.cart_name} • ${c.area}` : c.cart_name,
-    area: aktif ? c.area : null,
+    unitType: c.unit_type,
+    name:
+      aktif && hasLocation && c.area
+        ? `${c.cart_name} • ${c.area}`
+        : c.cart_name,
+    area: aktif && hasLocation ? c.area : null,
     barista: c.alias, // alias, bukan nama asli staf
     status: aktif ? "aktif" : "tutup",
-    coords: [c.lat, c.lng],
-    landmark: aktif ? c.location_name : null,
+    coords,
+    landmark: aktif && hasLocation ? c.location_name : null,
     openHours:
       aktif && c.open_since ? `Buka sejak ${c.open_since} WIB` : "Tutup",
     live: !!c.live,

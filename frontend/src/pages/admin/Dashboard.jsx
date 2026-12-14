@@ -641,7 +641,7 @@ export default function Dashboard() {
                   key={c.cart_id}
                   className="flex min-h-[4.5rem] items-center justify-between gap-3 rounded-2xl border border-line bg-white p-3 transition-all duration-300 hover:border-amber/40 hover:shadow-card"
                 >
-                  <span className="flex min-w-0 items-center gap-3">
+                  <span className="flex min-w-0 flex-1 items-center gap-3">
                     <span
                       aria-hidden="true"
                       style={badgeStyle(c.default_mode)}
@@ -655,11 +655,14 @@ export default function Dashboard() {
                         </span>
                       )}
                     </span>
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-2">
-                        <b className="truncate font-display text-[0.95rem] text-espresso">
-                          {c.cart_name ?? cartLabel(c.cart_id)}
-                        </b>
+                    <span className="min-w-0 flex-1">
+                      <b className="block truncate font-display text-[0.95rem] text-espresso">
+                        {c.cart_name ?? cartLabel(c.cart_id)}
+                      </b>
+                      <span className="mt-0.5 flex min-w-0 items-center gap-2">
+                        <span className="min-w-0 truncate text-xs text-muted">
+                          {c.staff_alias || "Belum ada penjaga"}
+                        </span>
                         <Pill
                           tone={
                             c.status === "aktif"
@@ -676,9 +679,6 @@ export default function Dashboard() {
                               ? "Diblokir"
                               : "Offline"}
                         </Pill>
-                      </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted">
-                        {c.staff_alias || "Belum ada penjaga"}
                       </span>
                     </span>
                   </span>

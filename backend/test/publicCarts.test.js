@@ -81,6 +81,36 @@ test("tanpa GPS -> titik lokasi pilihan staf; tanpa lokasi -> titik asal", () =>
   assert.equal(r.carts[0].position_source, "home");
 });
 
+test("outlet selalu memakai lokasi tetap saat aktif maupun tutup", () => {
+  const outlet = {
+    ...base,
+    cart_id: "CRT-00",
+    cart_name: "Outlet",
+    unit_type: "outlet_tetap",
+    home_name: "Outlet Tiban",
+    home_area: "Tiban",
+    home_lat: "1.1",
+    home_lng: "104.0",
+    current_latitude: "-6.9",
+    current_longitude: "107.6",
+    last_updated_at: new Date(T0),
+  };
+  const active = buildPublicCarts([outlet], { nowMs: T0 }).carts[0];
+  const closed = buildPublicCarts(
+    [{ ...outlet, shift_start: null }],
+    { nowMs: T0 },
+  ).closed[0];
+
+  assert.deepEqual(
+    [active.lat, active.lng, active.position_source, active.location_name],
+    [1.1, 104, "home", "Outlet Tiban"],
+  );
+  assert.deepEqual(
+    [closed.lat, closed.lng, closed.position_source, closed.location_name],
+    [1.1, 104, "home", "Outlet Tiban"],
+  );
+});
+
 test("shift aktif tetap memakai GPS walau flag is_active tertinggal false", () => {
   const cart = buildPublicCarts(
     [

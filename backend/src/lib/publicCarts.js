@@ -73,7 +73,11 @@ export function buildPublicCarts(
       live = false;
     const gLat = num(r.current_latitude);
     const gLng = num(r.current_longitude);
-    if (open && gLat !== null && gLng !== null) {
+    if (r.unit_type === "outlet_tetap") {
+      [lat, lng, source] = [num(r.home_lat), num(r.home_lng), "home"];
+      name = r.home_name;
+      area = r.home_area;
+    } else if (open && gLat !== null && gLng !== null) {
       [lat, lng, source] = [gLat, gLng, "gps"];
       updated = toMs(r.last_updated_at);
       live = updated !== null && nowMs - updated <= GPS_FRESH_MS;
@@ -144,7 +148,13 @@ export async function fetchPublicCarts(q, opts) {
   const geocode = opts?.geocode ?? reverseGeocode;
   const named = await Promise.all(
     rows.map(async (r) => {
-      if (!r.is_authorized || !r.shift_start || opts?.dayClosed) return r;
+      if (
+        !r.is_authorized ||
+        r.unit_type === "outlet_tetap" ||
+        !r.shift_start ||
+        opts?.dayClosed
+      )
+        return r;
       if (!gpsFarFromName(r)) return r;
       const g = await geocode(
         num(r.current_latitude),
