@@ -10,17 +10,14 @@ const coordinatePair = (latitude, longitude) =>
     : null;
 
 export function getAdminCartPosition(cart, locations) {
-  const gps = coordinatePair(cart.current_latitude, cart.current_longitude);
-  if (gps) return gps;
-
-  const selectedLocation = coordinatePair(
-    cart.current_location_latitude,
-    cart.current_location_longitude,
-  );
-  if (selectedLocation) return selectedLocation;
+  if (cart.unit_type !== "outlet_tetap") {
+    return coordinatePair(cart.current_latitude, cart.current_longitude);
+  }
 
   const location = locations.find(
-    (item) => item.location_name === cart.location_name,
+    (item) =>
+      item.location_id === cart.home_location_id ||
+      item.location_name === cart.home_location_name,
   );
   return location
     ? coordinatePair(location.latitude, location.longitude)

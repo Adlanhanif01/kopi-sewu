@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from "react";
 import L from "leaflet";
 import {
-  CircleMarker,
   MapContainer,
   Marker,
   Popup,
@@ -12,6 +11,7 @@ import {
 import { ringkas, rupiah } from "../../lib/format.js";
 import { agoLabel } from "../../lib/liveCarts.js";
 import { getAdminCartPosition } from "../../lib/adminMap.js";
+import { cartLabel, createCartMapIcon } from "../../lib/cartMapIcon.js";
 
 function Fit({ points }) {
   const map = useMap();
@@ -25,73 +25,32 @@ function Fit({ points }) {
   return null;
 }
 
-const STRONG = "#E67E22";
-const SOFT = "#F2B880";
-
-/** Pin lokasi (SVG inline, tanpa berkas gambar) dengan nomor peringkat omzet di dalamnya. */
-function pinIcon(rank, size, fill) {
-  const h = Math.round(size * 1.25);
-  return L.divIcon({
-    className: "ks-pin",
-    iconSize: [size, h],
-    iconAnchor: [size / 2, h], // ujung pin tepat di koordinat lokasi
-    popupAnchor: [0, -h + 6],
-    tooltipAnchor: [size / 2 - 2, -h / 2],
-    html: `<div style="position:relative;width:${size}px;height:${h}px;filter:drop-shadow(0 2px 3px rgba(62,39,35,.45))">
-      <svg viewBox="0 0 32 40" width="${size}" height="${h}" aria-hidden="true">
-        <path d="M16 39C16 39 29 25.5 29 15.5A13 13 0 0 0 3 15.5C3 25.5 16 39 16 39Z" fill="${fill}" stroke="#fff" stroke-width="2.5"/>
-        <circle cx="16" cy="15.5" r="9" fill="#fff"/>
-      </svg>
-      <span style="position:absolute;left:0;right:0;top:${Math.round(size * 0.2)}px;text-align:center;font:800 ${Math.round(size * 0.4)}px/1 'Plus Jakarta Sans',system-ui,sans-serif;color:#3E2723">${rank}</span>
-    </div>`,
-  });
-}
-
-const sizeFor = (rev, max) => Math.round(30 + Math.sqrt(rev / max) * 14); // 30–44 px
-
 const GPS_FRESH_MS = 120_000; // sama dengan peta pelanggan: lewat 2 menit tanda "live" padam
 const WIB_MS = (iso) => (iso ? Date.parse(`${iso}+07:00`) : null);
 
-function Legend({ hasLive }) {
+function Legend({ hasGps }) {
   return (
     <ul className="mt-2 grid gap-1.5 text-xs text-muted sm:grid-cols-2">
       <li className="flex items-start gap-2">
-        <svg
-          width="14"
-          height="18"
-          viewBox="0 0 32 40"
-          className="mt-0.5 shrink-0"
-          aria-hidden="true"
-        >
-          <path
-            d="M16 39C16 39 29 25.5 29 15.5A13 13 0 0 0 3 15.5C3 25.5 16 39 16 39Z"
-            fill={STRONG}
-          />
-          <circle cx="16" cy="15.5" r="7" fill="#fff" />
-        </svg>
+        <span className="mt-0.5 size-3.5 shrink-0 rounded-[5px] border-2 border-white bg-espresso shadow" aria-hidden="true" />
         <span>
-          <b className="text-espresso">Pin</b> = tempat berjualan. Angka di
-          dalamnya urutan paling laris (1 = pemasukan terbesar). Pin makin besar
-          = makin laris.
+          <b className="text-espresso">Kotak OUT</b> = outlet tetap, selalu
+          ditampilkan meski sedang tutup.
         </span>
       </li>
-      {hasLive && (
+      {hasGps && (
         <li className="flex items-start gap-2">
           <span
-            className="mt-0.5 size-3.5 shrink-0 rounded-full border-[3px] border-emerald bg-espresso"
+            className="mt-0.5 size-3.5 shrink-0 rounded-[5px] border-2 border-white bg-espresso shadow"
             aria-hidden="true"
           />
           <span>
-            <b className="text-espresso">Lingkaran hijau</b> = gerobak yang
-            sedang buka dan GPS-nya menyala.{" "}
-            <b className="text-espresso">Abu-abu</b> = posisi terakhir (sinyal
-            GPS lebih dari 2 menit lalu).
+            <b className="text-espresso">Kotak gerobak</b> = posisi yang
+            dikirim staf melalui GPS. Titik berubah abu-abu jika sudah lebih
+            dari 2 menit.
           </span>
         </li>
       )}
-      <li className="sm:col-span-2">
-        Ketuk pin untuk melihat pemasukan tempat itu.
-      </li>
     </ul>
   );
 }
@@ -101,35 +60,23 @@ function Legend({ hasLive }) {
  * Lingkaran hijau = gerobak yang sedang aktif (posisi GPS live bila ada, selain itu titik lokasinya).
  */
 export default function AdminMap({ locations, carts = [] }) {
-  const ranked = useMemo(
-    () =>
-      [...locations].sort((a, b) => b.total_revenue_idr - a.total_revenue_idr),
-    [locations],
-  );
-  const pts = useMemo(
-    () => locations.map((l) => [l.latitude, l.longitude]),
-    [locations],
-  );
-  const max = Math.max(1, ...locations.map((l) => l.total_revenue_idr));
-  const total = locations.reduce((a, l) => a + l.total_revenue_idr, 0) || 1;
-  const live = useMemo(
-    () => carts.filter((c) => c.status === "aktif"),
-    [carts],
-  );
   const cartPositions = useMemo(
     () =>
-      live.map((cart) => ({
-        cart,
-        position: getAdminCartPosition(cart, locations),
-      })),
-    [live, locations],
+      carts.flatMap((cart) => {
+        const position = getAdminCartPosition(cart, locations);
+        return position ? [{ cart, position }] : [];
+      }),
+    [carts, locations],
+  );
+  const gpsCarts = cartPositions.filter(
+    ({ cart }) =>
+      cart.unit_type !== "outlet_tetap" &&
+      cart.current_latitude != null &&
+      cart.current_longitude != null,
   );
   const fitPoints = useMemo(
-    () => [
-      ...pts,
-      ...cartPositions.flatMap(({ position }) => (position ? [position] : [])),
-    ],
-    [pts, cartPositions],
+    () => cartPositions.map(({ position }) => position),
+    [cartPositions],
   );
   return (
     <>
@@ -146,68 +93,47 @@ export default function AdminMap({ locations, carts = [] }) {
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <Fit points={fitPoints} />
-          {ranked.map((l, i) => (
-            <Marker
-              key={l.location_id}
-              position={[l.latitude, l.longitude]}
-              icon={pinIcon(
-                i + 1,
-                sizeFor(l.total_revenue_idr, max),
-                i < 3 ? STRONG : SOFT,
-              )}
-              zIndexOffset={(ranked.length - i) * 10}
-              title={l.location_name}
-              alt={`Lokasi ${l.location_name}, peringkat ${i + 1}`}
-            >
-              <Tooltip direction="right">{l.location_name}</Tooltip>
-              <Popup>
-                <b>
-                  #{i + 1} · {l.location_name}
-                </b>
-                <br />
-                Pemasukan: {rupiah(l.total_revenue_idr)}
-                <br />
-                Sekitar {ringkas(l.revenue_per_hour_idr)} per jam buka
-                <br />
-                {Math.round((l.total_revenue_idr / total) * 100)}% dari seluruh
-                pemasukan
-              </Popup>
-            </Marker>
-          ))}
           {cartPositions.map(({ cart: c, position: pos }) => {
-            const hasGps =
-              c.current_latitude != null &&
-              c.current_longitude != null &&
-              Number.isFinite(Number(c.current_latitude)) &&
-              Number.isFinite(Number(c.current_longitude));
+            const hasGps = c.unit_type !== "outlet_tetap";
             const at = WIB_MS(c.last_updated_at);
-            const fresh = hasGps && at != null && Date.now() - at < GPS_FRESH_MS;
-            return pos ? (
-              <CircleMarker
+            const fresh =
+              hasGps && at != null && Date.now() - at < GPS_FRESH_MS;
+            const location = locations.find(
+              (item) => item.location_id === c.home_location_id,
+            );
+            return (
+              <Marker
                 key={c.cart_id}
-                center={pos}
-                radius={7}
-                pathOptions={{
-                  color: !hasGps || fresh ? "#27AE60" : "#9a8a80",
-                  weight: 3,
-                  fillColor: "#3E2723",
-                  fillOpacity: 1,
-                }}
+                position={pos}
+                icon={createCartMapIcon(
+                  cartLabel(c.cart_id),
+                  hasGps ? fresh : c.status === "aktif",
+                )}
+                title={c.cart_name}
+                alt={`Lokasi ${c.cart_name}`}
               >
-                <Tooltip permanent direction="top" offset={[0, -6]}>
-                  {c.cart_name}
-                  {hasGps && at != null && (
-                    <span className="block text-[10px] font-normal">
-                      {fresh ? "GPS live" : `GPS ${agoLabel(at)}`}
-                    </span>
+                <Tooltip direction="right">{c.cart_name}</Tooltip>
+                <Popup>
+                  <b>{c.cart_name}</b>
+                  <br />
+                  {hasGps
+                    ? `GPS ${fresh ? "live" : agoLabel(at) || "terakhir diketahui"}`
+                    : location?.location_name ?? c.home_location_name}
+                  {location && (
+                    <>
+                      <br />
+                      Pemasukan outlet: {rupiah(location.total_revenue_idr)}
+                      <br />
+                      Sekitar {ringkas(location.revenue_per_hour_idr)} per jam buka
+                    </>
                   )}
-                </Tooltip>
-              </CircleMarker>
-            ) : null;
+                </Popup>
+              </Marker>
+            );
           })}
         </MapContainer>
       </div>
-      <Legend hasLive={live.length > 0} />
+      <Legend hasGps={gpsCarts.length > 0} />
     </>
   );
 }
