@@ -3,12 +3,14 @@ import { z } from "zod";
 import { env } from "../config/env.js";
 import { query } from "../db/pool.js";
 import { parse } from "../lib/filters.js";
+import { buildFallbackChart } from "../lib/aiChartFallback.js";
 
 // POST /api/v1/ai/chat  (khusus admin; middleware dipasang di routes/index.js)
 // Express meneruskan ke FastAPI Tim AE (POST {AI_SERVICE_URL}/chat) lalu mencatat ke ai_chat_logs.
 // Kontrak: docs/handoff-ds/04_kontrak_data_dan_handoff_fs_ae.md bagian 2.4 (sinkron DS-AE v2, 10 Des).
 //  - Request ke AE hanya { session_id, question }. date_range diterima tetapi TIDAK diteruskan (fase lanjut).
-//  - Respons AE: intent, confidence, is_out_of_context, answer, sources_used, fact_blocks_used, fallback_used.
+//  - Respons AE: intent, confidence, is_out_of_context, answer, sources_used, fact_blocks_used, fallback_used,
+//    chart_data (opsional, untuk grafik di UI; diteruskan apa adanya setelah disanitasi).
 //  - AE mati / timeout / respons rusak -> 200 dengan fallback_used:true (UI menampilkan "Mode cadangan").
 const router = Router();
 
@@ -38,6 +40,23 @@ const strArray = (v) =>
     ? v.filter((x) => typeof x === "string").slice(0, 20)
     : undefined;
 
+const CHART_MAX_BYTES = 20000;
+
+/**
+ * chart_data dari AE dipakai frontend untuk menggambar grafik. Bentuk isinya (labels/datasets, data[], dst.)
+ * ditoleransi oleh frontend, jadi di sini cukup dipastikan berupa objek/array JSON biasa dan tidak terlalu besar.
+ */
+export function sanitizeChartData(v) {
+  if (!v || typeof v !== "object") return undefined;
+  try {
+    const json = JSON.stringify(v);
+    if (json.length > CHART_MAX_BYTES) return undefined;
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Ambil hanya field yang dikenal dari respons AE (tidak meneruskan apa pun yang tak terduga). */
 export function normalizeAiResponse(raw) {
   if (
@@ -59,6 +78,8 @@ export function normalizeAiResponse(raw) {
   if (sources) out.sources_used = sources;
   const blocks = strArray(raw.fact_blocks_used);
   if (blocks) out.fact_blocks_used = blocks;
+  const chart = sanitizeChartData(raw.chart_data);
+  if (chart) out.chart_data = chart;
   return out;
 }
 
@@ -112,6 +133,15 @@ router.post("/chat", async (req, res, next) => {
   try {
     const body = parse(bodySchema, req.body ?? {});
     const result = await callAi(body);
+    // AE tidak mengirim chart_data padahal admin minta grafik -> buat dari data dasbor (lib/aiChartFallback.js).
+    if (
+      !result.chart_data &&
+      !result.fallback_used &&
+      !result.is_out_of_context
+    ) {
+      const chart = sanitizeChartData(await buildFallbackChart(body.question));
+      if (chart) result.chart_data = chart;
+    }
     await saveLog(req.user?.user_id, body, result);
     res.json(result);
   } catch (e) {
