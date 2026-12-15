@@ -8,7 +8,7 @@ import { buildFallbackChart } from "../lib/aiChartFallback.js";
 // POST /api/v1/ai/chat  (khusus admin; middleware dipasang di routes/index.js)
 // Express meneruskan ke FastAPI Tim AE (POST {AI_SERVICE_URL}/chat) lalu mencatat ke ai_chat_logs.
 // Kontrak: docs/handoff-ds/04_kontrak_data_dan_handoff_fs_ae.md bagian 2.4 (sinkron DS-AE v2, 10 Des).
-//  - Request ke AE hanya { session_id, question }. date_range diterima tetapi TIDAK diteruskan (fase lanjut).
+//  - Request ke AE berisi { session_id, question, history? }. date_range tidak diteruskan (fase lanjut).
 //  - Respons AE: intent, confidence, is_out_of_context, answer, sources_used, fact_blocks_used, fallback_used,
 //    chart_data (opsional, untuk grafik di UI; diteruskan apa adanya setelah disanitasi).
 //  - AE mati / timeout / respons rusak -> 200 dengan fallback_used:true (UI menampilkan "Mode cadangan").
@@ -83,12 +83,34 @@ export function normalizeAiResponse(raw) {
   return out;
 }
 
-async function callAi({ session_id, question }) {
+async function loadHistory(userId, sessionId) {
+  const { rows } = await query(
+    `SELECT user_question, ai_response
+       FROM ai_chat_logs
+      WHERE user_id = $1 AND session_id = $2
+        AND (fallback_used = FALSE OR predicted_intent IS NOT NULL)
+      ORDER BY created_at DESC, chat_id DESC
+      LIMIT 3`,
+    [userId, sessionId],
+  );
+  return rows
+    .reverse()
+    .flatMap((row) => [
+      { role: "user", content: row.user_question },
+      { role: "assistant", content: row.ai_response },
+    ]);
+}
+
+async function callAi({ session_id, question, history }) {
   try {
     const res = await fetch(`${env.aiServiceUrl.replace(/\/+$/, "")}/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id, question }),
+      body: JSON.stringify({
+        session_id,
+        question,
+        ...(history.length > 0 && { history }),
+      }),
       signal: AbortSignal.timeout(env.aiTimeoutMs),
     });
     if (!res.ok) throw new Error(`AI service HTTP ${res.status}`);
@@ -132,7 +154,8 @@ async function saveLog(userId, { session_id, question }, r) {
 router.post("/chat", async (req, res, next) => {
   try {
     const body = parse(bodySchema, req.body ?? {});
-    const result = await callAi(body);
+    const history = await loadHistory(req.user.user_id, body.session_id);
+    const result = await callAi({ ...body, history });
     // AE tidak mengirim chart_data padahal admin minta grafik -> buat dari data dasbor (lib/aiChartFallback.js).
     if (
       !result.chart_data &&
