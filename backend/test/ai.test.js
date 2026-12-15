@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { newDb } from "pg-mem";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 
 process.env.JWT_SECRET = "test-secret-test-secret-test-secret-123";
 process.env.USE_MOCK_DATA = "true";
 process.env.NODE_ENV = "test";
 
-let server, base, ae, db, adminToken, staffToken;
+let server, base, ae, db, adminToken, otherAdminToken, staffToken;
 let aeMode = "ok"; // ok | error | garbage | slow
 let lastAeBody = null;
 
@@ -43,7 +44,7 @@ before(async () => {
             answer: "Total omzet Rp 537.951.000.",
             sources_used: ["RAG-01", "RAG-06"],
             fact_blocks_used: ["facts_omzet_penjualan"],
-            fallback_used: false,
+            fallback_used: aeMode === "flagged",
             rahasia: "tidak boleh lolos",
             ...(aeMode === "chart" && {
               chart_data: {
@@ -70,29 +71,32 @@ before(async () => {
       is_account_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE ai_chat_logs (
       chat_id serial PRIMARY KEY, user_id varchar(15) REFERENCES users(user_id), session_id varchar(50) NOT NULL,
-      user_question text NOT NULL, predicted_intent varchar(40), intent_confidence decimal(5,4),
+      user_question text NOT NULL, predicted_intent varchar(40), intent_confidence numeric,
       is_out_of_context boolean NOT NULL DEFAULT false, ai_response text NOT NULL,
       fallback_used boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now());
     INSERT INTO carts VALUES ('CRT-01','Gerobak Sewu 01');`);
   const h = await bcrypt.hash("rahasia123", 4);
   db.public
     .none(`INSERT INTO users (user_id, full_name, username, password_hash, role, assigned_cart_id) VALUES
-    ('ADM1','Admin','admin1','${h}','admin',NULL), ('STF1','Rani','rani','${h}','staff','CRT-01');`);
+    ('ADM1','Admin','admin1','${h}','admin',NULL),
+    ('ADM2','Admin Dua','admin2','${h}','admin',NULL),
+    ('STF1','Rani','rani','${h}','staff','CRT-01');`);
   const { Pool } = db.adapters.createPg();
   setPool(new Pool());
   server = createApp().listen(0);
   base = `http://localhost:${server.address().port}/api/v1`;
-  const login = async (u) =>
-    (
-      await (
-        await call("POST", "/auth/login", {
-          username: u,
-          password: "rahasia123",
-        })
-      ).json()
-    ).token;
-  adminToken = await login("admin1");
-  staffToken = await login("rani");
+  adminToken = jwt.sign(
+    { user_id: "ADM1", role: "admin", assigned_cart_id: null },
+    process.env.JWT_SECRET,
+  );
+  otherAdminToken = jwt.sign(
+    { user_id: "ADM2", role: "admin", assigned_cart_id: null },
+    process.env.JWT_SECRET,
+  );
+  staffToken = jwt.sign(
+    { user_id: "STF1", role: "staff", assigned_cart_id: "CRT-01" },
+    process.env.JWT_SECRET,
+  );
 });
 after(() => {
   server?.close();
@@ -133,7 +137,7 @@ test("validasi: question/session_id kosong -> 400", async () => {
   );
 });
 
-test("sukses: hanya session_id & question diteruskan ke AE, respons difilter, log tersimpan", async () => {
+test("sukses: session_id & question diteruskan tanpa history awal, respons difilter, log tersimpan", async () => {
   aeMode = "ok";
   const r = await chat({
     session_id: "sess-001",
@@ -145,7 +149,7 @@ test("sukses: hanya session_id & question diteruskan ke AE, respons difilter, lo
   assert.deepEqual(
     lastAeBody,
     { session_id: "sess-001", question: "Berapa omzet?" },
-    "date_range tidak boleh diteruskan",
+    "date_range dan history kosong tidak boleh diteruskan",
   );
   assert.equal(j.intent, "tanya_penjualan_dan_menu");
   assert.deepEqual(j.sources_used, ["RAG-01", "RAG-06"]);
@@ -158,12 +162,58 @@ test("sukses: hanya session_id & question diteruskan ke AE, respons difilter, lo
   assert.equal(row.fallback_used, false);
 });
 
+test("history berisi maksimal tiga giliran sebelumnya dan berurutan dari lama ke baru", async () => {
+  for (let turn = 1; turn <= 4; turn++) {
+    aeMode = turn === 2 ? "flagged" : "ok";
+    const r = await chat({
+      session_id: "sess-memory",
+      question: `Pertanyaan ${turn}`,
+    });
+    assert.equal(r.status, 200);
+  }
+
+  aeMode = "ok";
+  await chat({ session_id: "sess-memory", question: "Pertanyaan 5" });
+  assert.equal((await logs()).find((row) => row.user_question === "Pertanyaan 2").fallback_used, true);
+  assert.deepEqual(lastAeBody, {
+    session_id: "sess-memory",
+    question: "Pertanyaan 5",
+    history: [
+      { role: "user", content: "Pertanyaan 2" },
+      { role: "assistant", content: "Total omzet Rp 537.951.000." },
+      { role: "user", content: "Pertanyaan 3" },
+      { role: "assistant", content: "Total omzet Rp 537.951.000." },
+      { role: "user", content: "Pertanyaan 4" },
+      { role: "assistant", content: "Total omzet Rp 537.951.000." },
+    ],
+  });
+
+  await chat({ session_id: "sess-isolated", question: "Pertanyaan lain" });
+  assert.deepEqual(lastAeBody, {
+    session_id: "sess-isolated",
+    question: "Pertanyaan lain",
+  });
+
+  await chat(
+    { session_id: "sess-memory", question: "Pertanyaan admin lain" },
+    otherAdminToken,
+  );
+  assert.deepEqual(lastAeBody, {
+    session_id: "sess-memory",
+    question: "Pertanyaan admin lain",
+  });
+});
+
 for (const mode of ["error", "garbage", "slow"]) {
   test(`AE ${mode} -> 200 fallback_used:true + tercatat di log`, async () => {
     aeMode = mode;
     const before = (await logs()).length;
     const r = await chat({ session_id: "sess-002", question: "Halo" });
     assert.equal(r.status, 200);
+    assert.deepEqual(lastAeBody, {
+      session_id: "sess-002",
+      question: "Halo",
+    });
     const j = await r.json();
     assert.equal(j.fallback_used, true);
     assert.ok(j.answer.length > 0);

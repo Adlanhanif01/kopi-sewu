@@ -639,9 +639,9 @@ export default function Dashboard() {
               {fl?.carts.map((c) => (
                 <li
                   key={c.cart_id}
-                  className="flex min-h-[4.5rem] items-center justify-between gap-3 rounded-2xl border border-line bg-white p-3 transition-all duration-300 hover:border-amber/40 hover:shadow-card"
+                  className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-3 transition-all duration-300 hover:border-amber/40 hover:shadow-card sm:min-h-[4.5rem] sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                 >
-                  <span className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
                     <span
                       aria-hidden="true"
                       style={badgeStyle(c.default_mode)}
@@ -656,7 +656,7 @@ export default function Dashboard() {
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <b className="block truncate font-display text-[0.95rem] text-espresso">
+                      <b className="block break-words font-display text-sm leading-snug text-espresso sm:text-[0.95rem]">
                         {c.cart_name ?? cartLabel(c.cart_id)}
                       </b>
                       <span className="mt-0.5 flex min-w-0 items-center gap-2">

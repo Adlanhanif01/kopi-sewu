@@ -235,9 +235,15 @@ Untuk integrasi MVP **10 Desember 2026**, endpoint `POST /chat` berjalan berbasi
     ```json
     {
       "session_id": "sess-001",
-      "question": "Berapa total omzet Kopi Sewu dan menu apa yang paling laris?"
+      "question": "Berapa total omzet Kopi Sewu dan menu apa yang paling laris?",
+      "history": [
+        { "role": "user", "content": "Ringkas performa penjualan Kopi Sewu." },
+        { "role": "assistant", "content": "Omzet pada periode tersebut mencapai Rp 537.951.000." }
+      ]
     }
     ```
+    `history` bersifat opsional dan berisi maksimal enam pesan sebelumnya (`role`: `user` atau `assistant`),
+    dalam urutan lama ke baru. Backend Express menyusunnya dari log sesi yang sama.
     _(Catatan: `date_range` bersifat opsional/fase lanjut; untuk MVP 10 Des, pertanyaan waktu relatif seperti "hari ini/minggu lalu" dijawab merujuk periode data simulasi Agt–Okt 2026 secara transparan)._
   - Response:
     ```json

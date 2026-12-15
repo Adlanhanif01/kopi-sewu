@@ -15,6 +15,12 @@ Frontend tidak pernah memanggil Railway langsung. Alasannya: token admin tetap d
 di `ai_chat_logs`, tidak ada masalah CORS, dan bila AI mati Express membalas `fallback_used: true`
 sehingga UI menampilkan "Mode cadangan" dengan tombol "Coba lagi".
 
+Sebelum meneruskan pertanyaan ke FastAPI, backend mengambil maksimal tiga giliran percakapan
+(enam pesan user/assistant) dari `ai_chat_logs`, dibatasi berdasarkan akun admin dan `session_id`.
+Pesan dikirim berurutan dari yang lama ke terbaru dalam field opsional `history`. Jawaban AI tetap
+disertakan jika memiliki intent, termasuk saat ditandai `fallback_used`; hanya fallback teknis backend
+tanpa intent yang dikecualikan.
+
 ## Grafik (`chart_data`)
 
 Bila respons FastAPI memuat `chart_data`, Express meneruskannya (objek JSON, maks. 20 KB) dan frontend
