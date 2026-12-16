@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { api } from "./api.js";
+import { readCache, writeCache } from "./cache.js";
 
 // Filter periode & gerobak yang dipakai bersama halaman Ringkasan, Laporan, Menu.
 // Rentang data diambil dari DB (GET /dashboard/range) sehingga preset selalu relatif terhadap data yang ada.
@@ -50,7 +51,9 @@ const read = () => {
 };
 
 export function FilterProvider({ children }) {
-  const [info, setInfo] = useState({ range: null, carts: [], error: "" });
+  const [info, setInfo] = useState(
+    () => readCache("range") ?? { range: null, carts: [], error: "" },
+  );
   const [version, setVersion] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [f, setF] = useState(() => ({
@@ -64,17 +67,22 @@ export function FilterProvider({ children }) {
   useEffect(() => {
     let alive = true;
     api("/dashboard/range")
-      .then(
-        (r) =>
-          alive &&
-          setInfo({
-            range: { min: r.min, max: r.max },
-            carts: r.carts,
-            error: "",
-          }),
-      )
+      .then((r) => {
+        if (!alive) return;
+        const next = {
+          range: { min: r.min, max: r.max },
+          carts: r.carts,
+          error: "",
+        };
+        writeCache("range", next);
+        setInfo(next);
+      })
       .catch(
-        (e) => alive && setInfo({ range: null, carts: [], error: e.message }),
+        (e) =>
+          alive &&
+          setInfo((old) =>
+            old.range ? old : { range: null, carts: [], error: e.message },
+          ),
       );
     return () => {
       alive = false;

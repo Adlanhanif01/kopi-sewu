@@ -58,6 +58,7 @@ export function useLocationSharing({ enabled, onDenied, onShiftGone }) {
       setGps({
         state: "ok",
         time: jamWib(),
+        at: now,
         accuracy: Math.round(accuracy ?? 0),
       });
     } catch (e) {

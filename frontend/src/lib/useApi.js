@@ -1,22 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api.js";
+import { readCache, writeCache } from "./cache.js";
 
 /** Ambil data GET. path=null -> tidak memanggil. Data lama tetap tampil saat memuat ulang (loading=true). */
 export function useApi(path) {
-  const [state, setState] = useState({
-    data: null,
-    error: "",
-    loading: Boolean(path),
+  const [state, setState] = useState(() => {
+    const data = readCache(path);
+    return {
+      data,
+      path: data ? path : undefined,
+      error: "",
+      loading: Boolean(path),
+    };
   });
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!path) return;
     let alive = true;
-    setState((s) => ({ ...s, loading: true, error: "" }));
+    const cached = readCache(path);
+    setState((s) =>
+      cached && s.path !== path
+        ? { data: cached, path, error: "", loading: true }
+        : { ...s, loading: true, error: "" },
+    );
     api(path)
-      .then(
-        (data) => alive && setState({ data, path, error: "", loading: false }),
-      )
+      .then((data) => {
+        if (!alive) return;
+        writeCache(path, data);
+        setState({ data, path, error: "", loading: false });
+      })
       .catch(
         (e) =>
           alive &&

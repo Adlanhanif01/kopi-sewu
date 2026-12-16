@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api.js";
+import { readCache, writeCache } from "./cache.js";
 
 /**
  * Dipakai PORTAL STAF (bukan halaman admin; halaman admin memakai useApi). Selama endpoint BELUM dibuat (404/501), pakai `placeholder` dan set
@@ -8,20 +9,18 @@ import { api } from "./api.js";
  * Error lain (jaringan, 500, 401) tetap ditampilkan sebagai error, tidak disamarkan dengan data contoh.
  */
 export function useResource(path, placeholder) {
-  const [s, setS] = useState({
-    data: null,
-    error: "",
-    loading: true,
-    isPlaceholder: false,
+  const [s, setS] = useState(() => {
+    const data = readCache(path);
+    return { data, error: "", loading: !data, isPlaceholder: false };
   });
   useEffect(() => {
     let alive = true;
     api(path)
-      .then(
-        (data) =>
-          alive &&
-          setS({ data, error: "", loading: false, isPlaceholder: false }),
-      )
+      .then((data) => {
+        if (!alive) return;
+        writeCache(path, data);
+        setS({ data, error: "", loading: false, isPlaceholder: false });
+      })
       .catch((e) => {
         if (!alive) return;
         if (e.status === 404 || e.status === 501)
@@ -31,7 +30,7 @@ export function useResource(path, placeholder) {
             loading: false,
             isPlaceholder: true,
           });
-        else
+        else if (!readCache(path))
           setS({
             data: null,
             error: e.message,
