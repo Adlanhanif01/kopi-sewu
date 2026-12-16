@@ -22,6 +22,7 @@ router.get("/", async (req, res, next) => {
          FROM menu
         ORDER BY menu_id`,
     );
+    res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     res.json({
       menu: rows.map((r) => ({
         menu_id: r.menu_id,
