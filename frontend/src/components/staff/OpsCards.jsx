@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import Switch from "../Switch.jsx";
+import Halus from "../Halus.jsx";
 import Icon from "../Icon.jsx";
 
 function Stock({ label, left, brought }) {
@@ -10,7 +13,7 @@ function Stock({ label, left, brought }) {
         <span
           className={`text-3xl font-extrabold tabular-nums leading-none lg:text-4xl ${empty ? "text-amber" : "text-cream"}`}
         >
-          {left}
+          <Halus>{left}</Halus>
         </span>
         <span className="truncate text-[11px] font-semibold text-espresso-muted lg:text-xs">
           / {brought} {label}
@@ -115,7 +118,7 @@ export function ShiftPanel({
           <div className="min-w-0">
             <div className="text-xs text-espresso-muted">Omzet shift</div>
             <div className="truncate text-lg font-extrabold tabular-nums">
-              {omzet}
+              <Halus>{omzet}</Halus>
             </div>
           </div>
           <div className="shrink-0 text-right text-xs text-espresso-muted">
@@ -171,19 +174,33 @@ export function LocationCard({
   locationName,
   gps,
   onUpdateGps,
+  canToggle = false,
+  liveOn = true,
+  onLiveChange,
 }) {
-  const gpsText = {
-    idle: "Koordinat belum diperbarui",
-    loading: "Mencari sinyal GPS…",
-    ok: `Koordinat diperbarui: ${gps.time}${gps.accuracy ? ` · ±${gps.accuracy} m` : ""}`,
-    weak: `Sinyal GPS lemah${gps.accuracy ? ` (±${gps.accuracy} m)` : ""}, cari tempat terbuka`,
-    blocked: "Lokasi disembunyikan dari peta oleh admin",
-    closed: "Lewat jam closing, lokasi tidak dibagikan",
-    denied: "Izin lokasi ditolak",
-    error: "GPS gagal, coba lagi",
-  }[gps.state];
-  const dot =
-    gps.state === "ok"
+  // Detak 1 detik agar "x detik lalu" terus berjalan.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const ago = gps.at ? Math.max(0, Math.round((nowMs - gps.at) / 1000)) : null;
+  const paused = canToggle && !liveOn;
+  const gpsText = paused
+    ? "Live dimatikan, posisi tidak diperbarui"
+    : {
+        idle: "Koordinat belum diperbarui",
+        loading: "Mencari sinyal GPS…",
+        ok: `${ago === null ? `Koordinat diperbarui: ${gps.time}` : `Terkirim ${ago < 60 ? `${ago} detik` : `${Math.floor(ago / 60)} menit`} lalu`}${gps.accuracy ? ` · ±${gps.accuracy} m` : ""}`,
+        weak: `Sinyal GPS lemah${gps.accuracy ? ` (±${gps.accuracy} m)` : ""}, cari tempat terbuka`,
+        blocked: "Lokasi disembunyikan dari peta oleh admin",
+        closed: "Lewat jam closing, lokasi tidak dibagikan",
+        denied: "Izin lokasi ditolak",
+        error: "GPS gagal, coba lagi",
+      }[gps.state];
+  const dot = paused
+    ? "bg-black/25"
+    : gps.state === "ok"
       ? "bg-emerald"
       : gps.state === "weak"
         ? "bg-amber"
@@ -219,7 +236,13 @@ export function LocationCard({
             </p>
           )}
         </div>
-        {!fixedLocation && (
+        {!fixedLocation && canToggle && (
+          <div className="flex shrink-0 items-center justify-between gap-3 text-sm font-bold text-espresso">
+            Lokasi live
+            <Switch on={liveOn} onChange={onLiveChange} label="Lokasi live" />
+          </div>
+        )}
+        {!fixedLocation && !canToggle && (
           <button
             type="button"
             onClick={onUpdateGps}
