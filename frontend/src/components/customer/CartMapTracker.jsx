@@ -11,13 +11,14 @@ import Icon from "../Icon.jsx";
 import SectionHead from "./SectionHead.jsx";
 import { agoLabel } from "../../lib/liveCarts.js";
 import { distanceKm, jarakLabel } from "../../lib/geo.js";
+import { createCartMapIcon } from "../../lib/cartMapIcon.js";
 
 const BATAM_CENTER = [1.118, 104.005];
 const NEAR_KM = 100; // di atas jarak ini, lokasi pengguna dianggap "di luar area gerobak"
 const mapsUrl = (c) =>
   `https://www.google.com/maps/search/?api=1&query=${c.coords[0]},${c.coords[1]}`;
 
-/** Peta menyesuaikan diri: awalnya memuat semua gerobak, lalu terbang ke pilihan / lokasi pengguna. */
+/** Peta menyesuaikan diri: awalnya memuat semua titik yang tersedia, lalu terbang ke pilihan. */
 function MapController({ carts, selected, selectedId, userPos }) {
   const map = useMap();
   const fitted = useRef(false);
@@ -56,25 +57,6 @@ function MapController({ carts, selected, selectedId, userPos }) {
   }, [selectedId, ulat, ulng, map]);
 
   return null;
-}
-
-function createCartIcon(cart, isSelected) {
-  const isActive = cart.status === "aktif";
-  const bgColor = isActive ? (isSelected ? "#E67E22" : "#3E2723") : "#9CA3AF";
-  const fg = isSelected && isActive ? "#2C1E16" : "#FFFFFF";
-  const ringStyle = isSelected
-    ? "box-shadow: 0 0 0 5px rgba(230, 126, 34, 0.32), 0 8px 16px rgba(0,0,0,0.25); transform: scale(1.12);"
-    : "box-shadow: 0 4px 12px rgba(0,0,0,0.2);";
-  const statusDot = isActive
-    ? '<span style="position:absolute;top:-2px;right:-2px;width:10px;height:10px;background:#27AE60;border:2px solid #fff;border-radius:9999px;"></span>'
-    : "";
-
-  return L.divIcon({
-    className: "kopi-sewu-marker",
-    html: `<div style="position:relative;width:42px;height:42px;border-radius:14px;background:${bgColor};color:${fg};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:2.5px solid #fff;transition:all .2s ease;${ringStyle}">${cart.id}${statusDot}</div>`,
-    iconSize: [42, 42],
-    iconAnchor: [21, 21],
-  });
 }
 
 function StatusPill({ active }) {
@@ -157,7 +139,7 @@ function SelectedCard({ cart, nowMs, copied, onCopy }) {
         </p>
       )}
 
-      {active && (
+      {active && cart.coords && (
         <div className="mt-4 grid grid-cols-[1.35fr_1fr] gap-2.5">
           <a
             href={mapsUrl(cart)}
@@ -264,7 +246,7 @@ export default function CartMapTracker({
   const sorted = useMemo(() => {
     const withKm = carts.map((c) => ({
       ...c,
-      km: userPos ? distanceKm(userPos, c.coords) : null,
+      km: userPos && c.coords ? distanceKm(userPos, c.coords) : null,
     }));
     return withKm.sort((a, b) => {
       const aa = a.status === "aktif";
@@ -279,6 +261,13 @@ export default function CartMapTracker({
   const closedCount = sorted.length - activeCount;
   const filtered = sorted.filter(
     (c) => filterStatus === "semua" || c.status === filterStatus,
+  );
+  const mapCarts = sorted.filter(
+    (c) =>
+      c.coords &&
+      (c.unitType === "outlet_tetap" ||
+        filterStatus === "semua" ||
+        c.status === filterStatus),
   );
   const selected =
     filtered.find((c) => c.id === selectedId) ?? filtered[0] ?? null;
@@ -306,7 +295,12 @@ export default function CartMapTracker({
   };
 
   const nearestKm = userPos
-    ? Math.min(...carts.map((c) => distanceKm(userPos, c.coords)), Infinity)
+    ? Math.min(
+        ...carts
+          .filter((c) => c.coords)
+          .map((c) => distanceKm(userPos, c.coords)),
+        Infinity,
+      )
     : Infinity;
   const touch = L.Browser.mobile;
   const locating = locStatus === "locating";
@@ -414,16 +408,20 @@ export default function CartMapTracker({
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
               <MapController
-                carts={filtered}
+                carts={mapCarts}
                 selected={selected}
                 selectedId={selectedId}
                 userPos={userPos}
               />
-              {filtered.map((cart) => (
+              {mapCarts.map((cart) => (
                 <Marker
                   key={cart.id}
                   position={cart.coords}
-                  icon={createCartIcon(cart, selected?.id === cart.id)}
+                  icon={createCartMapIcon(
+                    cart.id,
+                    cart.status === "aktif",
+                    selected?.id === cart.id,
+                  )}
                   zIndexOffset={selected?.id === cart.id ? 1000 : 0}
                   eventHandlers={{ click: () => onSelect?.(cart.id) }}
                 />
