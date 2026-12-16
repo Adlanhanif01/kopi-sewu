@@ -152,7 +152,7 @@ export default function Login() {
 
           <label className="mt-6 block">
             <span className="mb-1.5 block text-sm font-semibold text-espresso">
-              ID Gerobak / Email
+              Email / Username
             </span>
             <span className="relative block">
               <Icon
