@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
+import { readCache, writeCache } from "./cache.js";
 import { EP } from "./endpoints.js";
 
 /* ------------------------------------------------------------------------------------------
@@ -237,8 +238,12 @@ export const requestEdit = (id, payload) =>
   });
 
 /** Ambil data + reload manual. Data lama tetap tampil saat memuat ulang (tanpa berkedip). */
-export function useRemote(fetcher, deps, { skip = false } = {}) {
-  const [s, setS] = useState({ data: null, error: "", loading: !skip });
+export function useRemote(fetcher, deps, { skip = false, key } = {}) {
+  const [s, setS] = useState(() => ({
+    data: skip ? null : readCache(key),
+    error: "",
+    loading: !skip,
+  }));
   const [n, setN] = useState(0);
   useEffect(() => {
     if (skip) {
@@ -246,9 +251,14 @@ export function useRemote(fetcher, deps, { skip = false } = {}) {
       return;
     }
     let alive = true;
-    setS((p) => ({ ...p, loading: true, error: "" }));
+    const cached = readCache(key);
+    setS((p) => ({ ...p, data: cached ?? p.data, loading: true, error: "" }));
     fetcher()
-      .then((data) => alive && setS({ data, error: "", loading: false }))
+      .then((data) => {
+        if (!alive) return;
+        writeCache(key, data);
+        setS({ data, error: "", loading: false });
+      })
       .catch(
         (e) =>
           alive &&

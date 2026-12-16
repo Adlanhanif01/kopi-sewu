@@ -154,8 +154,14 @@ export default function StaffPortal() {
 
   // Status shift & transaksi hari ini berasal dari SERVER (satu-satunya sumber kebenaran).
   const skipNet = !user || preview;
-  const shiftRes = useRemote(getCurrentShift, [], { skip: skipNet });
-  const locationsRes = useRemote(getStaffLocations, [], { skip: skipNet });
+  const shiftRes = useRemote(getCurrentShift, [], {
+    skip: skipNet,
+    key: "shift",
+  });
+  const locationsRes = useRemote(getStaffLocations, [], {
+    skip: skipNet,
+    key: "locations",
+  });
   const snap = shiftRes.data;
   const activeShift = snap?.shift ?? null;
   const cart = snap?.cart ?? (preview ? DEMO_CART : null);
@@ -163,6 +169,7 @@ export default function StaffPortal() {
   const today = snap?.wib?.date;
   const dayRes = useRemote(() => getDayTransactions(today), [today], {
     skip: skipNet || !today,
+    key: today && `tx:${today}`,
   });
   const clock = useClosingClock(snap);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -272,13 +279,35 @@ export default function StaffPortal() {
   const step = (id, d) => setQty((q) => clampQty(q, id, (q[id] ?? 0) + d));
   const setBatchQty = (id, n) => setBatch((b) => clampQty(b, id, n));
 
+  // Toggle lokasi live: menyala otomatis tiap shift baru, pilihan "mati" bertahan saat refresh.
+  const [liveOffShift, setLiveOffShift] = useState(() => {
+    try {
+      return sessionStorage.getItem("ks_live_off");
+    } catch {
+      return null;
+    }
+  });
+  const liveOn = !activeShift || liveOffShift !== activeShift.shift_id;
+  const setLive = (on) => {
+    const value = on ? null : activeShift?.shift_id;
+    setLiveOffShift(value);
+    try {
+      value
+        ? sessionStorage.setItem("ks_live_off", value)
+        : sessionStorage.removeItem("ks_live_off");
+    } catch {
+      /* abaikan */
+    }
+  };
+
   // Selama shift aktif, posisi GPS dikirim terus ke server -> tampil live di peta customer.
   const {
     gps,
     coordinates,
     refresh: updateGps,
   } = useLocationSharing({
-    enabled: !!activeShift && !preview && !fixedLocation && !clock?.closed,
+    enabled:
+      !!activeShift && liveOn && !preview && !fixedLocation && !clock?.closed,
     onDenied: () => setDeniedOpen(true),
     onShiftGone: () => {
       reloadShift();
@@ -593,6 +622,9 @@ export default function StaffPortal() {
                 locationName={locationName}
                 gps={gps}
                 onUpdateGps={updateGps}
+                canToggle={!!activeShift && !clock?.closed}
+                liveOn={liveOn}
+                onLiveChange={setLive}
               />
               <section className="min-w-0 rounded-2xl bg-white p-3 shadow-card xs:p-3.5 sm:p-5">
                 <PlaceholderBadge

@@ -22,6 +22,7 @@ export default function DevicePreview() {
     <main className="min-h-screen bg-sand p-4 sm:p-8">
       <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3">
         <div>
+          z``
           <h1 className="text-2xl text-espresso">Pratinjau Ukuran HP</h1>
           <p className="text-sm text-muted">
             Portal staf pada berbagai lebar layar. Hanya tampil di mode dev.

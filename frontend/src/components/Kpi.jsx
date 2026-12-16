@@ -1,3 +1,4 @@
+import Halus from "./Halus.jsx";
 import Icon from "./Icon.jsx";
 import Reveal from "./Reveal.jsx";
 
@@ -36,7 +37,7 @@ export default function Kpi({
       <p
         className={`mt-1.5 font-display text-[clamp(1.1rem,5vw,1.35rem)] leading-tight tabular-nums break-words sm:text-2xl ${accent ? "text-cream" : "text-espresso"}`}
       >
-        {value}
+        <Halus>{value}</Halus>
       </p>
       {children}
       {hint && (
