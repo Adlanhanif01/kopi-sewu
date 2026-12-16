@@ -1,3 +1,4 @@
+import Halus from "../Halus.jsx";
 import { useMemo, useState } from "react";
 import Icon from "../Icon.jsx";
 import { Sheet } from "./Overlays.jsx";
@@ -75,7 +76,7 @@ function Stat({ label, value, sub, icon, strong = false, className = "" }) {
       <div
         className={`mt-1 truncate font-extrabold tabular-nums ${strong ? "text-2xl" : "text-lg"}`}
       >
-        {value}
+        <Halus>{value}</Halus>
       </div>
       {sub && (
         <div
@@ -511,7 +512,9 @@ export default function HistoryPanel({ today, menu = [], notify, onChanged }) {
   const [date, setDate] = useState(today);
   const [voiding, setVoiding] = useState(null);
   const [editing, setEditing] = useState(null);
-  const res = useRemote(() => getDayTransactions(date), [date]);
+  const res = useRemote(() => getDayTransactions(date), [date], {
+    key: `tx:${date}`,
+  });
   const data = res.data;
   const isToday = date === today;
   const ready = data && data.date === date;

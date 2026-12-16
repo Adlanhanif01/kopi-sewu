@@ -1,3 +1,4 @@
+import Halus from "../Halus.jsx";
 import Icon from "../Icon.jsx";
 import Reveal from "../Reveal.jsx";
 import { Term } from "./Hint.jsx";
@@ -64,7 +65,7 @@ export function GlassStat({ icon, label, value, sub, className = "" }) {
         </p>
       </div>
       <p className="mt-2 break-words font-display text-[1.15rem] leading-tight tabular-nums text-cream sm:text-xl">
-        {value}
+        <Halus>{value}</Halus>
       </p>
       {sub && (
         <div className="mt-1 text-[11.5px] leading-snug text-espresso-muted">
@@ -127,7 +128,7 @@ export function HeroSummary({
         </div>
 
         <p className="mt-3 break-words font-display text-[clamp(1.9rem,8vw,2.6rem)] leading-none tabular-nums text-cream">
-          {revenue}
+          <Halus>{revenue}</Halus>
         </p>
         <div className="mt-2.5">
           <DeltaChip value={revenueDelta} />
@@ -235,7 +236,7 @@ export function Highlights({ items }) {
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-muted">{label}</p>
                 <p className="truncate text-sm font-bold text-espresso">
-                  {value}
+                  <Halus>{value}</Halus>
                   {sub && (
                     <span className="ml-1.5 text-xs font-medium text-muted">
                       {sub}

@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { api, SESSION_KEY } from "./api.js";
+import { clearCache } from "./cache.js";
 
 // Sesi: { token, user:{ user_id, full_name, username, role: 'admin'|'staff', assigned_cart_id } } jaja
 // Disimpan di sessionStorage (hilang saat tab ditutup). Backend: POST /api/v1/auth/login.
@@ -33,6 +34,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     write(null);
+    clearCache();
     setSession(null);
   }, []);
 
@@ -50,6 +52,7 @@ export function AuthProvider({ children }) {
       auth: false,
       body: JSON.stringify({ username, password }),
     });
+    clearCache();
     write(data);
     setSession(data);
     return data.user;

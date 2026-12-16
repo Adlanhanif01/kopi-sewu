@@ -143,38 +143,47 @@ router.post("/", async (req, res, next) => {
             WHERE transaction_id LIKE 'TRX-%' ORDER BY transaction_id DESC LIMIT 1`,
         );
         let lastId = last.rows[0]?.transaction_id ?? null;
+        // Semua baris disimpan dalam SATU query (bukan satu per menu) agar rekap batch cepat.
         const ids = [];
+        const values = [];
         for (const l of lines) {
           const id = nextSeqId("TRX-", lastId, 6);
           lastId = id;
-          await q(
-            `INSERT INTO transactions
-               (transaction_id, shift_id, staff_user_id, transaction_timestamp, cart_id, location_id,
-                menu_id, menu_name, category, unit_type, qty, unit_price, total_price,
-                hpp_asumsi_total, payment_method, order_type)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-            [
-              id,
-              shift.shift_id,
-              req.staff.user_id,
-              w.ts,
-              cartId,
-              shift.location_id,
-              l.menu_id,
-              l.menu_name,
-              l.category,
-              l.unit_type,
-              l.qty,
-              l.unit_price,
-              l.total_price,
-              l.hpp_asumsi_total,
-              body.payment_method,
-              l.order_type,
-            ],
-          );
-          await queueSpreadsheetSync(q, id);
           ids.push(id);
+          values.push([
+            id,
+            shift.shift_id,
+            req.staff.user_id,
+            w.ts,
+            cartId,
+            shift.location_id,
+            l.menu_id,
+            l.menu_name,
+            l.category,
+            l.unit_type,
+            l.qty,
+            l.unit_price,
+            l.total_price,
+            l.hpp_asumsi_total,
+            body.payment_method,
+            l.order_type,
+          ]);
         }
+        const rowsSql = values
+          .map(
+            (v, i) =>
+              `(${v.map((_, j) => `$${i * v.length + j + 1}`).join(",")})`,
+          )
+          .join(",");
+        await q(
+          `INSERT INTO transactions
+             (transaction_id, shift_id, staff_user_id, transaction_timestamp, cart_id, location_id,
+              menu_id, menu_name, category, unit_type, qty, unit_price, total_price,
+              hpp_asumsi_total, payment_method, order_type)
+           VALUES ${rowsSql}`,
+          values.flat(),
+        );
+        for (const id of ids) await queueSpreadsheetSync(q, id);
         return {
           transaction_id: ids[0],
           transaction_ids: ids,
