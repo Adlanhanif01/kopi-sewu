@@ -1,22 +1,491 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 /* Design System Figma "Kopi Sewu / Web UI Kit" */
 @theme {
-  --color-espresso: #3E2723;
-  --color-dark: #2C1E16;
-  --color-cream: #FAF6F0;
-  --color-sand: #F3ECE1;
-  --color-amber: #E67E22;
-  --color-amber-soft: #FDEBD7;
-  --color-emerald: #27AE60;
-  --color-emerald-soft: #E6F6EC;
-  --color-red: #E74C3C;
-  --color-red-soft: #FDECEA;
-  --color-muted: #7A6A60;
+  --color-espresso: #3e2723;
+  --color-dark: #2c1e16;
+  --color-cream: #faf6f0;
+  --color-sand: #f3ece1;
+  --color-amber: #e67e22;
+  --color-amber-soft: #fdebd7;
+  --color-emerald: #27ae60;
+  --color-emerald-soft: #e6f6ec;
+  --color-red: #e74c3c;
+  --color-red-soft: #fdecea;
+  --color-muted: #7a6a60;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Fraunces", Georgia, serif;
   --radius-card: 20px;
 }
 
-body { @apply bg-cream font-sans text-dark antialiased; }
-h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 700; }
+body {
+  @apply bg-cream font-sans text-dark antialiased;
+}
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* untuk animasi muncul */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .anim-rise {
+    animation: rise 0.35s ease-out both;
+  }
+}
+
+/* ───────────── Tambahan tampilan Login & Portal Staf (aditif, tidak mengubah token lama) ───────────── */
+@theme {
+  --color-espresso-raised: #4a332c;
+  --color-espresso-line: #5a423a;
+  --color-espresso-muted: #d9c7b8;
+  --color-amber-deep: #a85a0b;
+  --color-line: #eadfce;
+  --breakpoint-xs: 23.75rem; /* 380px: HP "normal" ke atas */
+  --shadow-card:
+    0 1px 2px rgba(62, 39, 35, 0.06), 0 10px 28px -16px rgba(62, 39, 35, 0.22);
+  --shadow-float: 0 16px 40px -12px rgba(62, 39, 35, 0.35);
+  --shadow-cta: 0 12px 24px -10px rgba(230, 126, 34, 0.65);
+}
+
+@utility bg-gradient-amber {
+  background-image: linear-gradient(135deg, #f5a042, #e8751f);
+}
+@utility bg-gradient-espresso {
+  background-image: linear-gradient(160deg, #4a2f29, #2c1e16);
+}
+@utility bean-ambience {
+  background-color: var(--color-cream);
+  background-image:
+    radial-gradient(
+      ellipse 60% 50% at 12% 10%,
+      rgba(230, 126, 34, 0.16),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 55% 45% at 92% 95%,
+      rgba(62, 39, 35, 0.14),
+      transparent 70%
+    ),
+    radial-gradient(rgba(62, 39, 35, 0.09) 1px, transparent 1.4px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    18px 18px;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .anim-drop {
+    animation: drop-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  .anim-sheet {
+    animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+/* Custom styling untuk Leaflet Map Kopi Sewu */
+.leaflet-container {
+  z-index: 10;
+  font-family: inherit;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 16px;
+  box-shadow: 0 10px 25px -5px rgba(43, 27, 18, 0.15);
+  border: 1px solid #efe6dc;
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+}
+
+.kopi-sewu-marker {
+  background: transparent;
+  border: none;
+}
+
+/* ───────────── Tampilan pelanggan modern (aditif) ───────────── */
+@utility glass {
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+@utility glass-dark {
+  background: rgba(74, 51, 44, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+@utility text-gradient-amber {
+  background-image: linear-gradient(90deg, #f9b96e, #e8751f);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@utility dots-light {
+  background-image: radial-gradient(
+    rgba(250, 246, 240, 0.09) 1px,
+    transparent 1.4px
+  );
+  background-size: 20px 20px;
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translateY(-10px) rotate(var(--r, 0deg));
+  }
+}
+@keyframes steam {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scaleY(0.9);
+  }
+  40% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scaleY(1.15);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .anim-float {
+    animation: float-y 6s ease-in-out infinite;
+  }
+  .anim-float-slow {
+    animation: float-y 8s ease-in-out infinite reverse;
+  }
+  .reveal {
+    opacity: 0;
+    transform: translateY(22px);
+    transition:
+      opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--d, 0ms);
+  }
+  .reveal.in {
+    opacity: 1;
+    transform: none;
+  }
+  .reveal-repeat {
+    transform: translateY(12px);
+    transition-duration: 0.45s;
+  }
+}
+
+.ks-pin {
+  background: none;
+  border: 0;
+}
+
+/* ───────────── Hero pelanggan: gambar promo bergerak mengikuti scroll ─────────────
+   --e (0→1) = seberapa jauh panggung sudah masuk layar, --d = jarak dari tengah layar.
+   Keduanya diisi HeroDrinkShowcase saat scroll; tanpa JS nilainya 1/0 (tampilan diam). */
+.stage {
+  --e: 1;
+  --d: 0;
+}
+.stage-parallax {
+  transform: translate3d(0, calc(var(--d) * -34px), 0);
+  will-change: transform;
+}
+.stage-cup {
+  opacity: min(1, calc(var(--e) * 2.2));
+  transform: translate3d(0, calc((1 - var(--e)) * 22%), 0)
+    scale(calc(0.72 + 0.28 * var(--e))) rotate(calc((1 - var(--e)) * -10deg));
+  transform-origin: 50% 85%;
+  will-change: transform, opacity;
+}
+.stage-img {
+  transform: translate3d(0, calc((1 - var(--e)) * 22%), 0)
+    scale(calc(0.72 + 0.28 * var(--e))) rotate(calc((1 - var(--e)) * -10deg));
+  transform-origin: 50% 85%;
+}
+.stage-arch-back {
+  transform: translate3d(
+    calc((1 - var(--e)) * -22px),
+    calc((1 - var(--e)) * 22px),
+    0
+  );
+}
+.stage-chip {
+  opacity: clamp(0, calc((var(--e) - 0.25) * 2.6), 1);
+  transform: translate3d(0, calc((1 - var(--e)) * 20px), 0);
+}
+@keyframes cup-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8%, 0) scale(0.9) rotate(-5deg);
+  }
+}
+@media (min-width: 64rem) and (prefers-reduced-motion: no-preference) {
+  .stage-cup,
+  .stage-img {
+    animation: cup-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s backwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-parallax,
+  .stage-cup,
+  .stage-arch-back,
+  .stage-chip {
+    transform: none;
+    opacity: 1;
+  }
+  /* .stage-img sengaja TIDAK dipaksa opacity:1 — opacity-nya diatur class Tailwind (aktif=100, berikutnya=0).
+     Kalau dipaksa, foto "berikutnya" ikut tampil di atas foto aktif dan saling ditumpuk. */
+  .stage-img {
+    transform: none;
+  }
+}
+
+/* ───────────── Latar menu: peralihan warna halus mengikuti scroll (--p diisi MenuCatalog) ───────────── */
+.menu-wrap {
+  --p: 1;
+}
+.menu-band {
+  opacity: var(--p);
+  background:
+    radial-gradient(
+      ellipse 55% 30% at 88% 34%,
+      rgba(230, 126, 34, 0.09),
+      transparent 70%
+    ),
+    linear-gradient(180deg, #f8ecdb 0%, #f5e6d0 35%, #fbf3e7 100%);
+  /* Masker hanya memudarkan tepi atas. Bagian bawah dibiarkan penuh (#fbf3e7, hampir putih krem) supaya
+     nyambung ke .menu-band-lanjut di bawahnya, lalu terus sampai footer. */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+  transform: translate3d(0, calc((1 - var(--p)) * 36px), 0);
+  will-change: opacity, transform;
+}
+/* Lanjutan latar hangat untuk "Tiga langkah" → footer. Warna atas (#fbf3e7) = warna bawah .menu-band,
+   warna bawah = warna latar footer (#f9efe0) di CustomerLayout. Dibuat terang agar teks nyaman dibaca. */
+.menu-band-lanjut {
+  background: linear-gradient(180deg, #fbf3e7 0%, #fcf7ef 50%, #f9efe0 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-band {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Kartu menu: muncul sekali dengan fade + naik + sedikit membesar */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal.reveal-card {
+    transform: translateY(32px) scale(0.96);
+    transition-duration: 0.8s;
+  }
+  .reveal.reveal-card.in {
+    transform: none;
+  }
+}
+
+/* ───────────── Hero HP: satu layar penuh, lalu geser "menempel" ke panel berikutnya ─────────────
+   4.75rem = tinggi navbar / ruang navigasi bawah. Memakai scroll-snap bawaan browser.
+   Layar yang sangat pendek (mis. HP posisi miring) tidak dipaksa satu layar. */
+@media (max-width: 47.99rem) and (min-height: 540px) {
+  html:has(.hero-screen) {
+    scroll-snap-type: y proximity;
+  }
+  .hero-screen {
+    min-height: calc(100svh - 4.75rem);
+    padding-bottom: 4.75rem;
+    scroll-snap-align: start;
+    scroll-margin-top: 5rem;
+  }
+  .hero-next {
+    scroll-snap-align: start;
+    scroll-margin-top: 4.75rem;
+  }
+}
+/* Di HP gambar promo diam: tidak ikut miring / membesar saat di-scroll */
+@media (max-width: 47.99rem) {
+  .stage-parallax,
+  .stage-cup,
+  .stage-arch-back,
+  .stage-chip {
+    transform: none;
+    opacity: 1;
+  }
+  /* .stage-img sengaja TIDAK dipaksa opacity:1 — opacity-nya diatur class Tailwind (aktif=100, berikutnya=0).
+     Kalau dipaksa, foto "berikutnya" ikut tampil di atas foto aktif dan saling ditumpuk. */
+  .stage-img {
+    transform: none;
+  }
+}
+/* HP pendek: rapatkan jarak supaya seluruh layar utama tetap muat */
+@media (max-width: 47.99rem) and (max-height: 700px) {
+  .hero-card {
+    padding-block: 1rem;
+  }
+  .hero-card p {
+    display: none;
+  }
+  .hero-card .hero-actions {
+    margin-top: 0.75rem;
+  }
+  .hero-card .hero-actions > * {
+    height: 2.75rem;
+  }
+}
+@keyframes hero-cup-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-cup {
+    animation: hero-cup-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}
+
+/* ───────────── Ruang kerja admin: bilah navigasi bawah, asisten AI (aditif) ───────────── */
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ai-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* HP: panel naik dari bawah. Desktop: panel muncul dari pojok kanan bawah. */
+  .anim-chat {
+    animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @media (min-width: 64rem) {
+    .anim-chat {
+      animation: chat-pop 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      transform-origin: 100% 100%;
+    }
+  }
+  .ai-dot {
+    animation: ai-dot 1s ease-in-out infinite;
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::view-transition-group(shift) {
+  animation-duration: 0.35s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+::view-transition-group(*.card) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+  border-radius: 16px;
+}
+::view-transition-old(*.card),
+::view-transition-new(*.card) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* Foto di tombol akun berpindah dan membesar ke form Edit profil, lalu kembali saat ditutup */
+.ks-trigger-avatar,
+.ks-sheet-avatar {
+  view-transition-name: profile-avatar;
+}
+body:has([data-profile]) .ks-trigger-avatar {
+  view-transition-name: none;
+}
+.ks-sheet {
+  view-transition-name: profile-sheet;
+}
+::view-transition-group(profile-avatar) {
+  z-index: 2;
+  animation-duration: 0.4s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-new(profile-sheet):only-child {
+  animation: ks-sheet-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+::view-transition-old(profile-sheet):only-child {
+  animation: ks-sheet-in 0.25s ease-in reverse both;
+}
+@keyframes ks-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}

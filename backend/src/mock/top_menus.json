@@ -4,7 +4,7 @@
     "end_date": "2026-10-31",
     "category": "ALL",
     "data_label": "DATA SINTETIS (SIMULASI CAPSTONE)",
-    "generated_at": "2026-11-21 14:40:19"
+    "generated_at": "2026-12-07 20:59:52"
   },
   "category_summary": [
     {
@@ -297,6 +297,224 @@
       "kopi_pct": 73.6,
       "non_kopi_pct": 23.7,
       "botolan_pct": 2.6
+    }
+  ],
+  "top_menus_by_location": [
+    {
+      "location_id": "LOC-01",
+      "location_name": "Outlet Kopi Sewu (Vitka Futsal Tiban)",
+      "top_3_menus": [
+        {
+          "menu_id": "MNU-07",
+          "menu_name": "Kopi Aren",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 1276,
+          "total_revenue_idr": 22968000
+        },
+        {
+          "menu_id": "MNU-08",
+          "menu_name": "Kopi Sewu Signature",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 1203,
+          "total_revenue_idr": 21654000
+        },
+        {
+          "menu_id": "MNU-02",
+          "menu_name": "Kopi Susu",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 941,
+          "total_revenue_idr": 14115000
+        }
+      ],
+      "top_non_kopi_menu": {
+        "menu_id": "MNU-09",
+        "menu_name": "Strawberry Matcha Latte",
+        "qty_sold": 530,
+        "total_revenue_idr": 10600000
+      }
+    },
+    {
+      "location_id": "LOC-02",
+      "location_name": "Tiban Centre (Jl. Gajah Mada)",
+      "top_3_menus": [
+        {
+          "menu_id": "MNU-07",
+          "menu_name": "Kopi Aren",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 1074,
+          "total_revenue_idr": 19332000
+        },
+        {
+          "menu_id": "MNU-08",
+          "menu_name": "Kopi Sewu Signature",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 1049,
+          "total_revenue_idr": 18882000
+        },
+        {
+          "menu_id": "MNU-02",
+          "menu_name": "Kopi Susu",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 974,
+          "total_revenue_idr": 14610000
+        }
+      ],
+      "top_non_kopi_menu": {
+        "menu_id": "MNU-09",
+        "menu_name": "Strawberry Matcha Latte",
+        "qty_sold": 485,
+        "total_revenue_idr": 9700000
+      }
+    },
+    {
+      "location_id": "LOC-03",
+      "location_name": "STC Sekupang (Sungai Harapan)",
+      "top_3_menus": [
+        {
+          "menu_id": "MNU-07",
+          "menu_name": "Kopi Aren",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 291,
+          "total_revenue_idr": 5238000
+        },
+        {
+          "menu_id": "MNU-02",
+          "menu_name": "Kopi Susu",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 322,
+          "total_revenue_idr": 4830000
+        },
+        {
+          "menu_id": "MNU-08",
+          "menu_name": "Kopi Sewu Signature",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 196,
+          "total_revenue_idr": 3528000
+        }
+      ],
+      "top_non_kopi_menu": {
+        "menu_id": "MNU-09",
+        "menu_name": "Strawberry Matcha Latte",
+        "qty_sold": 91,
+        "total_revenue_idr": 1820000
+      }
+    },
+    {
+      "location_id": "LOC-04",
+      "location_name": "Kawasan Kampus UIB (Baloi - Sei Ladi)",
+      "top_3_menus": [
+        {
+          "menu_id": "MNU-07",
+          "menu_name": "Kopi Aren",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 713,
+          "total_revenue_idr": 12834000
+        },
+        {
+          "menu_id": "MNU-09",
+          "menu_name": "Strawberry Matcha Latte",
+          "category": "Non Kopi",
+          "unit_type": "cup",
+          "qty_sold": 461,
+          "total_revenue_idr": 9220000
+        },
+        {
+          "menu_id": "MNU-08",
+          "menu_name": "Kopi Sewu Signature",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 420,
+          "total_revenue_idr": 7560000
+        }
+      ],
+      "top_non_kopi_menu": {
+        "menu_id": "MNU-09",
+        "menu_name": "Strawberry Matcha Latte",
+        "qty_sold": 461,
+        "total_revenue_idr": 9220000
+      }
+    },
+    {
+      "location_id": "LOC-05",
+      "location_name": "Alun-Alun Engku Putri Batam Centre",
+      "top_3_menus": [
+        {
+          "menu_id": "MNU-07",
+          "menu_name": "Kopi Aren",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 1081,
+          "total_revenue_idr": 19458000
+        },
+        {
+          "menu_id": "MNU-03",
+          "menu_name": "Americano",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 1211,
+          "total_revenue_idr": 18165000
+        },
+        {
+          "menu_id": "MNU-02",
+          "menu_name": "Kopi Susu",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 1183,
+          "total_revenue_idr": 17745000
+        }
+      ],
+      "top_non_kopi_menu": {
+        "menu_id": "MNU-09",
+        "menu_name": "Strawberry Matcha Latte",
+        "qty_sold": 489,
+        "total_revenue_idr": 9780000
+      }
+    },
+    {
+      "location_id": "LOC-06",
+      "location_name": "Kawasan Politeknik Negeri Batam (Polibatam)",
+      "top_3_menus": [
+        {
+          "menu_id": "MNU-07",
+          "menu_name": "Kopi Aren",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 693,
+          "total_revenue_idr": 12474000
+        },
+        {
+          "menu_id": "MNU-08",
+          "menu_name": "Kopi Sewu Signature",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 388,
+          "total_revenue_idr": 6984000
+        },
+        {
+          "menu_id": "MNU-02",
+          "menu_name": "Kopi Susu",
+          "category": "Kopi",
+          "unit_type": "cup",
+          "qty_sold": 451,
+          "total_revenue_idr": 6765000
+        }
+      ],
+      "top_non_kopi_menu": {
+        "menu_id": "MNU-09",
+        "menu_name": "Strawberry Matcha Latte",
+        "qty_sold": 243,
+        "total_revenue_idr": 4860000
+      }
     }
   ]
 }

@@ -5,9 +5,11 @@
   "type": "module",
   "main": "src/index.js",
   "scripts": {
-    "dev": "nodemon --watch --env-file-if-exists=.env src/index.js",
+    "dev": "nodemon src/index.js",
     "start": "node src/index.js",
-    "db:check": "node --env-file-if-exists=.env src/db/check.js"
+    "db:check": "node src/db/check.js",
+    "user:create": "node scripts/create-user.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20.6"
@@ -28,6 +30,7 @@
   "license": "ISC",
   "description": "",
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "pg-mem": "^3.0.14"
   }
 }

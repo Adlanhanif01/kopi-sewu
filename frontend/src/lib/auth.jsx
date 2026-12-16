@@ -1,14 +1,71 @@
-import { createContext, useContext, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { api, SESSION_KEY } from "./api.js";
 
-// SEMENTARA: sesi demo di sisi klien. Ganti dengan POST /api/v1/auth/login (JWT) saat backend auth siap.
+// Sesi: { token, user:{ user_id, full_name, username, role: 'admin'|'staff', assigned_cart_id } } jaja
+// Disimpan di sessionStorage (hilang saat tab ditutup). Backend: POST /api/v1/auth/login.
 const AuthCtx = createContext(null);
-const KEY = 'ks_session';
-const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY)); } catch { return null; } };
+
+const read = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(SESSION_KEY));
+  } catch {
+    return null;
+  }
+};
+const write = (s) => {
+  try {
+    s
+      ? sessionStorage.setItem(SESSION_KEY, JSON.stringify(s))
+      : sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* abaikan dulu ygy */
+  }
+};
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(read);
-  const login = (u) => { setUser(u); try { sessionStorage.setItem(KEY, JSON.stringify(u)); } catch { /* abaikan */ } };
-  const logout = () => { setUser(null); try { sessionStorage.removeItem(KEY); } catch { /* abaikan */ } };
-  return <AuthCtx.Provider value={{ user, login, logout }}>{children}</AuthCtx.Provider>;
+  const [session, setSession] = useState(read);
+
+  const logout = useCallback(() => {
+    write(null);
+    setSession(null);
+  }, []);
+
+  const updateUser = useCallback((user) => {
+    setSession((s) => {
+      const next = s && { ...s, user };
+      write(next);
+      return next;
+    });
+  }, []);
+
+  const login = useCallback(async (username, password) => {
+    const data = await api("/auth/login", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ username, password }),
+    });
+    write(data);
+    setSession(data);
+    return data.user;
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener("ks:unauthorized", logout);
+    return () => window.removeEventListener("ks:unauthorized", logout);
+  }, [logout]);
+
+  return (
+    <AuthCtx.Provider
+      value={{ user: session?.user ?? null, login, logout, updateUser }}
+    >
+      {children}
+    </AuthCtx.Provider>
+  );
 }
 export const useAuth = () => useContext(AuthCtx);

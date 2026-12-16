@@ -1,74 +1,271 @@
-import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
-import Logo from '../components/Logo.jsx';
-import { useAuth } from '../lib/auth.jsx';
+import { useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import BrandMark from "../components/BrandMark.jsx";
+import Icon from "../components/Icon.jsx";
+import { useAuth } from "../lib/auth.jsx";
+
+const ROLES = [
+  ["staff", "Staf Gerobak", "store", "gerobak01@kopisewu.id"],
+  ["admin", "Admin / Pemilik", "shield", "pemilik@kopisewu.id"],
+];
+const REMEMBER_KEY = "ks_remember_id";
+
+const readRemembered = () => {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+const writeRemembered = (v) => {
+  try {
+    v
+      ? localStorage.setItem(REMEMBER_KEY, v)
+      : localStorage.removeItem(REMEMBER_KEY);
+  } catch {
+    /* penyimpanan diblokir: abaikan */
+  }
+};
 
 export default function Login() {
-  const { user, login } = useAuth();
+  const { user, login, logout } = useAuth();
   const nav = useNavigate();
-  const [role, setRole] = useState('staff');
-  const [id, setId] = useState('');
-  const [pw, setPw] = useState('');
+  const remembered = readRemembered();
+  const [busy, setBusy] = useState(false);
+  const [role, setRole] = useState("staff");
+  const [id, setId] = useState(remembered);
+  const [pw, setPw] = useState("");
   const [show, setShow] = useState(false);
-  const [error, setError] = useState('');
+  const [remember, setRemember] = useState(true);
+  const [error, setError] = useState("");
+  const [help, setHelp] = useState(false);
 
-  if (user) return <Navigate to={user.role === 'admin' ? '/admin' : '/staf'} replace />;
+  if (user)
+    return <Navigate to={user.role === "admin" ? "/admin" : "/staf"} replace />;
 
-  const submit = (e) => {
+  const roleIdx = ROLES.findIndex(([k]) => k === role);
+
+  const submit = async (e) => {
     e.preventDefault();
-    if (!id.trim() || !pw) return setError('ID Gerobak atau kata sandi salah.');
-    setError('');
-    login({ name: id.trim(), role });
-    nav(role === 'admin' ? '/admin' : '/staf');
+    if (!id.trim() || !pw)
+      return setError("Username dan kata sandi wajib diisi.");
+    setError("");
+    setBusy(true);
+    try {
+      const u = await login(id.trim(), pw);
+      if (u.role !== role) {
+        logout();
+        setError(
+          u.role === "admin"
+            ? "Akun ini adalah akun Admin. Pilih tab Admin / Pemilik."
+            : "Akun ini adalah akun Staf. Pilih tab Staf Gerobak.",
+        );
+        return;
+      }
+      writeRemembered(remember ? id.trim() : "");
+      nav(u.role === "admin" ? "/admin" : "/staf");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  return (
-    <main className="flex min-h-screen flex-col px-5 py-6 sm:px-10">
-      <header>
-        <p className="text-sm font-bold tracking-wide">KOPI SEWU</p>
-        <p className="text-[11px] text-muted">OPERASIONAL GEROBAK • BATAM</p>
-      </header>
+  const input = `h-12 w-full rounded-xl border-2 bg-cream text-[15px] text-espresso outline-none transition-colors placeholder:text-muted/70 focus:border-amber focus:bg-white ${
+    error ? "border-red/50" : "border-line"
+  }`;
 
-      <div className="flex flex-1 items-center justify-center py-8">
-        <form onSubmit={submit} className="w-full max-w-[450px] rounded-[28px] bg-white p-6 shadow-[0_20px_60px_-20px_rgba(62,39,35,.25)] sm:p-9">
+  return (
+    <main className="bean-ambience flex min-h-dvh flex-col px-4 pb-5 pt-5 sm:px-8 sm:py-8">
+      <div className="flex items-center justify-between text-xs font-semibold text-muted">
+        <Link
+          to="/"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-white/70 hover:text-espresso focus-visible:outline-2 focus-visible:outline-amber"
+        >
+          <Icon name="arrowLeft" size={16} />
+          Kembali
+        </Link>
+        <button
+          type="button"
+          onClick={() => setHelp((v) => !v)}
+          aria-expanded={help}
+          className="rounded-md px-1 py-1 text-amber-deep hover:underline focus-visible:outline-2 focus-visible:outline-amber"
+        >
+          Butuh bantuan?
+        </button>
+      </div>
+      {help && (
+        <p className="anim-drop mx-auto mt-3 w-full max-w-[440px] rounded-xl bg-amber-soft px-4 py-3 text-xs font-medium text-amber-deep">
+          Akun dibuat oleh admin Kopi Sewu. Lupa kata sandi atau belum punya
+          akun? Hubungi pemilik/admin untuk reset.
+        </p>
+      )}
+
+      <div className="flex flex-1 items-center justify-center py-6">
+        <form
+          onSubmit={submit}
+          noValidate
+          className="anim-rise w-full max-w-[440px] rounded-3xl bg-white p-5 shadow-card xs:p-6 sm:rounded-[1.75rem] sm:p-9 sm:shadow-float"
+        >
           <div className="flex flex-col items-center text-center">
-            <Logo />
-            <h1 className="mt-3 text-4xl text-espresso">Kopi Sewu</h1>
-            <p className="mt-2 text-sm text-muted">Sistem Operasional &amp;<br />Pemantauan Gerobak</p>
+            <BrandMark size={60} className="sm:size-[68px]" />
+            <h1 className="mt-4 text-[1.75rem] leading-none tracking-tight text-espresso sm:text-[2.1rem]">
+              Kopi Sewu
+            </h1>
+            <p className="mt-2 text-sm font-medium text-muted">
+              Sistem Operasional &amp; Pemantauan Gerobak
+            </p>
           </div>
 
-          <div role="tablist" className="mt-6 grid grid-cols-2 rounded-2xl bg-sand p-1 text-sm font-semibold">
-            {[['staff', 'Staf Gerobak'], ['admin', 'Admin']].map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={role === k} onClick={() => setRole(k)}
-                className={`rounded-xl py-2.5 transition ${role === k ? 'bg-white text-dark shadow-sm' : 'text-muted'}`}>
+          <div
+            role="tablist"
+            className="relative mt-7 grid grid-cols-2 gap-1 rounded-xl bg-sand p-1"
+          >
+            <span
+              aria-hidden
+              className="absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-lg bg-white shadow-card transition-transform duration-200 ease-out motion-reduce:transition-none"
+              style={{
+                transform: `translateX(calc(${roleIdx * 100}% + ${roleIdx * 4}px))`,
+              }}
+            />
+            {ROLES.map(([k, label, icon]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={role === k}
+                onClick={() => {
+                  setRole(k);
+                  setError("");
+                }}
+                className={`relative flex h-11 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-amber xs:text-sm ${
+                  role === k
+                    ? "text-espresso"
+                    : "text-muted hover:text-espresso"
+                }`}
+              >
+                <Icon name={icon} size={16} />
                 {label}
               </button>
             ))}
           </div>
 
-          <label className="mt-5 block text-sm font-semibold" htmlFor="uid">ID Gerobak / Email</label>
-          <input id="uid" value={id} onChange={(e) => setId(e.target.value)} placeholder="Contoh: G01 atau email"
-            className="mt-2 w-full rounded-xl border border-black/10 px-4 py-3 text-sm outline-none focus:border-amber" />
+          <label className="mt-6 block">
+            <span className="mb-1.5 block text-sm font-semibold text-espresso">
+              ID Gerobak / Email
+            </span>
+            <span className="relative block">
+              <Icon
+                name="user"
+                size={16}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+              />
+              <input
+                value={id}
+                onChange={(e) => {
+                  setId(e.target.value);
+                  setError("");
+                }}
+                placeholder={ROLES[roleIdx][3]}
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                inputMode="email"
+                aria-invalid={!!error}
+                className={`${input} pl-10 pr-3`}
+              />
+            </span>
+          </label>
 
-          <label className="mt-4 block text-sm font-semibold" htmlFor="pw">Kata Sandi</label>
-          <div className={`mt-2 flex items-center rounded-xl border bg-white px-4 ${error ? 'border-red' : 'border-black/10 focus-within:border-amber'}`}>
-            <input id="pw" type={show ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)}
-              className="w-full bg-transparent py-3 text-sm outline-none" />
-            <button type="button" onClick={() => setShow(!show)} className="text-xs font-semibold text-muted" aria-label="Tampilkan kata sandi">
-              {show ? 'Sembunyi' : 'Lihat'}
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-sm font-semibold text-espresso">
+              Kata Sandi
+            </span>
+            <span className="relative block">
+              <Icon
+                name="lock"
+                size={16}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+              />
+              <input
+                type={show ? "text" : "password"}
+                value={pw}
+                onChange={(e) => {
+                  setPw(e.target.value);
+                  setError("");
+                }}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                aria-invalid={!!error}
+                className={`${input} pl-10 pr-12`}
+              />
+              <button
+                type="button"
+                onClick={() => setShow(!show)}
+                aria-label={
+                  show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
+                }
+                aria-pressed={show}
+                className="absolute right-1.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-lg text-muted transition-colors hover:bg-sand hover:text-espresso focus-visible:outline-2 focus-visible:outline-amber"
+              >
+                <Icon name={show ? "eyeOff" : "eye"} size={18} />
+              </button>
+            </span>
+          </label>
+
+          <div className="mt-4 flex items-center justify-between gap-3 text-xs">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 font-medium text-muted">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                className="size-4 accent-amber"
+              />
+              Ingat saya
+            </label>
+            <button
+              type="button"
+              onClick={() => setHelp(true)}
+              className="min-h-9 font-semibold text-amber-deep hover:underline focus-visible:outline-2 focus-visible:outline-amber"
+            >
+              Lupa kata sandi?
             </button>
           </div>
 
-          {error && <p role="alert" className="mt-3 rounded-xl bg-red-soft px-4 py-3 text-xs text-red">{error}</p>}
-
-          <button type="submit" className="mt-5 flex w-full items-center justify-between rounded-xl bg-amber px-5 py-3.5 text-sm font-bold text-white transition hover:brightness-95">
-            <span className="flex-1 text-center">Masuk Sekarang</span><span aria-hidden>→</span>
+          <button
+            type="submit"
+            disabled={busy}
+            className="bg-gradient-amber mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-xl text-base font-bold text-white shadow-cta transition hover:brightness-105 active:scale-[.98] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+          >
+            {busy ? (
+              <>
+                <span
+                  className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                  aria-hidden
+                />
+                Memeriksa…
+              </>
+            ) : (
+              "Masuk Sekarang"
+            )}
           </button>
-          <p className="mt-4 text-center text-xs text-muted">Butuh akses? Hubungi admin Kopi Sewu.</p>
+
+          {error && (
+            <div
+              role="alert"
+              className="anim-drop mt-4 flex items-start gap-2.5 rounded-xl border border-red/25 bg-red-soft px-3.5 py-3 text-sm font-medium text-red"
+            >
+              <Icon name="alert" size={16} className="mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
         </form>
       </div>
 
-      <footer className="text-xs text-muted">© 2026 Kopi Sewu • Batam, Kepulauan Riau</footer>
+      <p className="text-center text-xs text-muted">
+        © 2026 Kopi Sewu · Gerobak kopi keliling Batam
+      </p>
     </main>
   );
 }
